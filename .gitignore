@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+
+# Local logs and results
+*.log
+docs/results/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Signing (keep the keystore and passwords private)
+android/remotecontrol-release.jks
+android/local.properties
+artifacts/*.apk

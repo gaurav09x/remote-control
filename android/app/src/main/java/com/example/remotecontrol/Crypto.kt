@@ -1,0 +1,109 @@
+package com.example.remotecontrol
+
+import java.math.BigInteger
+import javax.crypto.Cipher
+import javax.crypto.Mac
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Session crypto, byte-for-byte compatible with agent/remotecontrol/crypto.py.
+ *
+ * Pairing code + host id -> PBKDF2 master key. Each session derives two
+ * ChaCha20-Poly1305 keys (client->host, host->client) with HKDF-SHA256.
+ * Prototype construction: replace with a PAKE or QR token before release.
+ */
+object Crypto {
+    private const val PROTO_LABEL = "rc-proto-v1|"
+    private const val PBKDF2_ROUNDS = 600_000
+
+    fun deriveMasterKey(code: String, hostId: ByteArray): ByteArray {
+        val salt = PROTO_LABEL.toByteArray(Charsets.US_ASCII) + hostId
+        val spec = PBEKeySpec(code.toCharArray(), salt, PBKDF2_ROUNDS, 256)
+        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(spec).encoded
+    }
+
+    fun hkdf(master: ByteArray, session: Int, direction: Int): ByteArray {
+        val salt = ByteArray(4)
+        putU32(salt, 0, session)
+        val extract = Mac.getInstance("HmacSHA256")
+        extract.init(SecretKeySpec(salt, "HmacSHA256"))
+        val prk = extract.doFinal(master)
+        val expand = Mac.getInstance("HmacSHA256")
+        expand.init(SecretKeySpec(prk, "HmacSHA256"))
+        expand.update("rc-v1-dir-$direction".toByteArray(Charsets.US_ASCII))
+        expand.update(1.toByte())
+        return expand.doFinal().copyOf(32)
+    }
+}
+
+class ReplayException(message: String) : Exception(message)
+
+/** Sliding replay window, same logic as crypto.py ReplayWindow. */
+class ReplayWindow(private val size: Int = 4096) {
+    private var highest = -1L
+    private var bitmap = BigInteger.ZERO
+    private val mask = BigInteger.ONE.shiftLeft(size).subtract(BigInteger.ONE)
+
+    fun checkAndMark(seq: Int) {
+        val s = seq.toLong() and 0xFFFFFFFFL
+        val delta = s - highest
+        if (delta > 0) {
+            bitmap = if (delta >= size) {
+                BigInteger.ONE
+            } else {
+                bitmap.shiftLeft(delta.toInt()).or(BigInteger.ONE).and(mask)
+            }
+            highest = s
+            return
+        }
+        val back = -delta
+        if (back >= size) throw ReplayException("sequence $s too old")
+        val bit = BigInteger.ONE.shiftLeft(back.toInt())
+        if (bitmap.and(bit) != BigInteger.ZERO) throw ReplayException("duplicate sequence $s")
+        bitmap = bitmap.or(bit)
+    }
+}
+
+class SessionCipher(
+    masterKey: ByteArray,
+    val session: Int,
+    direction: Int,
+    replayProtect: Boolean = true,
+) {
+    private val key = Crypto.hkdf(masterKey, session, direction)
+    private var seq = 0
+    private val replay: ReplayWindow? = if (replayProtect) ReplayWindow() else null
+
+    @Synchronized
+    fun nextSeq(): Int {
+        seq += 1
+        return seq
+    }
+
+    private fun nonce(seq: Int): ByteArray {
+        val n = ByteArray(12)
+        putU32(n, 0, session)
+        putU32(n, 4, seq)
+        return n
+    }
+
+    fun seal(header: ByteArray, plaintext: ByteArray, seq: Int): ByteArray {
+        val cipher = Cipher.getInstance("ChaCha20-Poly1305")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "ChaCha20"), IvParameterSpec(nonce(seq)))
+        cipher.updateAAD(header)
+        return cipher.doFinal(plaintext)
+    }
+
+    @Synchronized
+    fun open(header: ByteArray, ciphertext: ByteArray, seq: Int): ByteArray {
+        replay?.checkAndMark(seq)
+        val cipher = Cipher.getInstance("ChaCha20-Poly1305")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "ChaCha20"), IvParameterSpec(nonce(seq)))
+        cipher.updateAAD(header)
+        return cipher.doFinal(ciphertext) // throws AEADBadTagException on tamper/wrong key
+    }
+}

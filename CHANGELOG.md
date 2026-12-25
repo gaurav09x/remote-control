@@ -1,0 +1,311 @@
+# Changelog
+
+## 0.6.0 — 2026-12-25
+
+First batch from `docs/IDEAS.md` Part A: always-ready host, quality presets,
+encoder choice, auto-connect and auto-reconnect.
+
+### Host
+
+- **Keeps the laptop awake** while it runs (`SetThreadExecutionState` on
+  Windows; `--no-keep-awake` turns it off).
+- **Single instance:** a lock file (`host.lock` next to `pairing.json`) stops
+  a second host; the second one prints "another host is already running" and
+  exits. The OS releases the lock if the host dies.
+- **Log rotation:** the Startup launcher moves `host.log` to `host.log.1`
+  when it passes 5 MB.
+- **Encoder choice:** `--encoder auto` (default for the CLI) probes NVENC,
+  Quick Sync, AMF, then times each working encoder on a desktop-like 1080p
+  pattern and picks the fastest; libx264 is the fallback. `--encoder libx264`
+  and explicit names work too. The chosen encoder shows in the PAIRING line
+  and in the host stats.
+  - Measured here (Intel UHD 620, i5-8265U, 1080p60, real desktop): libx264
+    16.97 ms/frame (49 fps) vs Quick Sync 21.37 ms (39 fps). The software
+    encoder wins on this laptop, so auto picks libx264. Hardware will win on
+    machines where the upload path is faster.
+- **Quality presets (T_QUALITY, 0x16):** the phone asks for a new fps and
+  bitrate (`<HI`, fps, bits/s); the host applies them on the next frame.
+  FPS pacing skips capture ticks; a bitrate change rebuilds the encoder and
+  forces a keyframe. Resolution stays the same. Host stats show `encoder`,
+  `quality_fps` and `target_bitrate`.
+
+### Android 0.6.0
+
+- **Zoom out to 80%:** the zoom buttons and pinch go from 80% to 400%
+  (default 100%). Below 100% the video stays centred on the phone screen.
+- **Overlays auto-hide:** the control bar and the stats overlay hide after
+  4 s without use, so the whole desktop is visible and clicks reach it. A
+  swipe up from the bottom edge shows them again; a tap there still clicks
+  the laptop. A **double tap on the black strip** at either side of the
+  video also shows them or hides them at once. The bar stays while the text
+  field has focus and comes back with connection messages.
+- **Auto-connect on a fresh launch** when a laptop is saved (returning with
+  Back does not loop).
+- **Auto-reconnect** in the session: on an error, a 3 s stall with no video,
+  or a network change (Wi-Fi / mobile data / VPN via
+  `registerDefaultNetworkCallback`), it rebuilds the socket and handshakes
+  again with backoff 1, 2, 4, 8, then every 10 s. The stats overlay shows
+  "Disconnected: ... Reconnecting in N s...". Back still closes the session.
+- **No retry after a rejected code:** the host answers a HELLO it cannot
+  open with a plaintext `HELLO_REJECT` (0x17). The phone then stops the
+  retry loop and returns to the laptop details screen after a short message,
+  so a bad code cannot trip the host's 10-failure IP lockout. No answer at
+  all (host down, wrong address, no network) still retries with backoff.
+  HELLO is re-sent once per second during an attempt (at most 3 per
+  attempt).
+- **Quality button** in the control bar cycles Low (20 fps, 1.5 Mbps), Med
+  (30 fps, 2.5 Mbps), High (60 fps, 4 Mbps); the preset is re-sent after a
+  reconnect. The fps values divide the host's 60 Hz timer, so the host
+  delivers the rate shown (45 fps used to come out as 30). The quality
+  packet is sent from the background input thread because Android blocks
+  socket sends on the main thread.
+- Stats overlay adds the received bitrate (kbps).
+- Needs the new normal permission `ACCESS_NETWORK_STATE`.
+
+### Verified
+
+- Host: `tests/test_features_060.py` (5 tests: encoder auto encode/decode,
+  fallback, quality preset changes fps and bitrate, instance lock, keep
+  awake) and the full pytest suite pass.
+- Host CLI: Startup launcher started the host with `"encoder": "libx264"`
+  and `keeping the laptop awake`; a second launch exited and the process
+  count stayed 1.
+- Android: `assembleDebug testDebugUnitTest` passes. On-phone checks of
+  auto-connect, quality button and auto-reconnect are pending (USB link).
+
+## 0.5.0 — 2026-12-25
+
+Remembered pairing, so you do not need to copy the code from the laptop.
+
+### Host
+
+- The host saves its host id and pairing code in
+  `%LOCALAPPDATA%\RemoteControl\pairing.json` (user profile; owner-only on
+  Linux/macOS) and reuses them on every start. The phone details are typed
+  once.
+- New command: `python -m remotecontrol pairing` shows the saved pair;
+  `pairing --rotate` writes a new code (same host id). A running host reads
+  the file each second, switches to the new code, closes the old session,
+  and rejects the old code.
+- With saved pairing the host stays ready after the phone disconnects (the
+  client-close message only drops the session). If the close message gets
+  lost on the network, an 8 s idle timeout drops the silent session so the
+  laptop stops encoding. `--code` test mode is unchanged.
+- Windows auto-start: `scripts/start_host.cmd` + `scripts/host_hidden.vbs`
+  run the host hidden and log to `%LOCALAPPDATA%\RemoteControl\host.log`.
+  A copy of the launcher in the Startup folder starts it at login.
+
+### Android 0.5.0
+
+- After you tap Connect, the app saves the laptop address, port, code and
+  host id, encrypted with an Android Keystore key (`PairingStore`). Next
+  launch fills the fields for you; tap Connect.
+
+### Verified
+
+- `agent/tests/test_pairing.py` (5 tests): create/reuse, rotate, corrupt
+  file, host survives client close and applies rotation, explicit code
+  ignores the file. Full pytest suite passes.
+- On the laptop: hidden Starter started the host; restart gave the same
+  host id and code; `pairing --rotate` changed the code while the host ran
+  (log: `pairing code changed; old sessions closed`); the new code connected
+  and streamed, the previous code failed; the host stayed alive after the
+  client closed.
+- Android build passes. 0.5.0 installed on the phone; it connected to the
+  host over Tailscale (`client connected from 100.65.53.95`, session
+  `0xf00542f6`, streamed about 3000 frames up to 58 fps) and saved the
+  laptop in `shared_prefs/pairing.xml` as an encrypted blob (no plain code
+  in the file). Cold-start prefill was not scripted because the USB link
+  dropped; the fields are checked by hand on the phone.
+
+## 0.4.0 — 2026-12-24
+
+Centred full-screen video and zoom.
+
+### Changed
+
+- Video area is now the whole screen; the control bar is a thin overlay at
+  the bottom. At 100% the 16:9 video is centred (1920x1080 at x=240..2160 on
+  the 2400x1080 display; 240 px black bar on each side, none top/bottom).
+- **Zoom in/out**: `−` and `+` buttons step the zoom by 1.25x around the
+  screen centre; the percentage label (for example `125%`) resets to 100%.
+  Range 100%..400%. Pinch with two fingers zooms around the pinch point.
+- When zoomed, two-finger drag pans the zoomed view (clamped so no gap
+  appears). At 100% two fingers still scroll the wheel as before.
+- Touch mapping divides by the video view size, so taps stay exact at every
+  zoom and pan. The TV-like surface is resized by the compositor; the decoder
+  buffer stays 1920x1080.
+
+### Verified on the real phone (Android 14, 5 GHz, Windows host)
+
+- 100%: view 1920x1080 at (240,0), centred.
+- `+` -> 125% (2400x1350 at 0,-135); `+` -> 156% (3000x1688 at -300,-304);
+  max 400% (7680x4320 at -2640,-1620); `−` -> 320%; label resets to 100%;
+  `−` at 100% stays at 100%.
+- Taps at 125%, 156% and 400% hit the expected laptop points (within 1.2 px
+  of the probe's rounding), including the screen centre staying on the
+  desktop centre.
+- Host stayed 48-60 fps and kept decoding at 400% zoom.
+- Pinch and pan need real fingers; adb cannot inject two fingers on this
+  phone, so they were not scripted.
+
+## 0.3.0 — 2026-12-24
+
+Landscape direct-touch UI, overlay fix, and security hardening.
+
+### Changed (UI)
+
+- Session is fixed to **landscape** (`sensorLandscape`), full screen, video
+  letterboxed to the desktop aspect ratio (16:9 centred, black side bars).
+  Bottom bar holds text field, Send, Esc, Tab, Enter, Bksp in one row.
+- **Direct touch** instead of trackpad mode: tap = left click at that exact
+  point, press + drag = left-button drag, long press = right click, two fingers
+  = scroll wheel. Coordinates are absolute over the video rect, so any point
+  on the phone maps to the same point on the laptop screen.
+- Stats overlay is a `PassThroughTextView`: it ignores touches, so taps on the
+  top-left overlay reach the laptop.
+
+### Security
+
+- **128-bit pairing token by default**: the host generates a 26-character
+  lowercase base32 token (a-z, 2-7) per run. `--code` stays for tests only.
+  The app accepts a token or code (6-64 chars) and the field is no longer
+  digits-only.
+- PBKDF2-SHA256 rounds raised from 200,000 to **600,000** (Python and Kotlin).
+  Cross-language vectors regenerated.
+- Host blocks a source IP for 60 s after 10 failed pairing opens in 60 s.
+- Android: `FLAG_SECURE` on both activities (no screenshots/recents preview),
+  `allowBackup=false`, `fullBackupContent=false`,
+  `usesCleartextTraffic=false`, autofill off for code/host id, and the code
+  and host id are not written to saved instance state.
+- Host stats now include `inputs_detail` (moves, left/right/middle down/up,
+  wheel, keys, texts) so tests can check the injected event types.
+
+### Verified on the real phone (Android 14, 5 GHz, Windows host)
+
+- Connected with the 26-character token; 1920x1080@60, 46-62 fps on host.
+- Tap points mapped to the laptop to the pixel, including taps on the overlay.
+- Long press = right click; drag = left down + moves + left up at end;
+  bottom-bar Esc/Tab/Enter/Bksp = 2 key events each; Send = 1 text event.
+- `adb screencap` returns no image (FLAG_SECURE active).
+- Wrong token rejected; 10 failed attempts from an IP blocked it for 60 s while
+  the phone session kept running.
+- Two-finger scroll: adb cannot inject multi-touch on this phone (`sendevent`
+  is denied). The host wheel counter went to 4 from real two-finger gestures
+  during the run; not scripted.
+
+## 0.2.0 — 2026-12-24
+
+Landscape direct-touch session UI (first cut): sensorLandscape, aspect-fit
+video in `viewContainer` above a compact control bar, absolute touch mapping
+with tap/drag/long-press/scroll. Tested on the real phone; found the stats
+overlay swallowed taps (fixed in 0.3.0).
+
+## 0.1.2 — 2026-12-24
+
+First run on a real phone (Android 14) over Wi-Fi, with the
+host on the real Windows PC.
+
+### Fixed (found on real hardware)
+
+- **WinSendInput**: nested `INPUT` class used `self._U`, so every mouse, key
+  and text event on Windows raised `AttributeError`. Use the local `_U`.
+- **Windows UDP reset**: ICMP port-unreachable raised `ConnectionResetError`
+  on `recvfrom` and killed the host receive loop (no reconnects). Disable
+  `SIO_UDP_CONNRESET` in host, client and relay; continue on the error.
+- **`scripts/android_ui_connect.py`**: support Android 14 `topResumedActivity`
+  and read `adb` output as UTF-8 on Windows.
+
+### Verified
+
+- Real phone on 5 GHz (5220 MHz, 866 Mbps) talking to the Windows host
+  (2.4 GHz only, same router): 1920x1080@60, `c2.mtk.avc.decoder`, drop 0,
+  decode p50 4.96-5.36 ms, e2e p50 30.1-30.8 ms, ping 10-18 ms, input RTT p50
+  52.5 ms, cursor moved by touch, text and keys typed into a real Windows app,
+  foreground service alive with HOME and screen off. Details in
+  test logs (not included in this repo).
+- Python tests on Windows: 46 passed, 1 skipped.
+
+## 0.1.1 — 2026-12-24
+
+Test environment and fixes found by running the app.
+
+### Added
+
+- **Test environment** (Linux VM, no root): `scripts/test_env.sh` downloads and
+  sets up the toolchain, an Xvfb virtual display, Android 11 (API 30) emulator
+  with KVM, an 800 MB AVD and X11 libs under `/tmp/rc-tools`.
+  See `docs/TEST_ENV.md`.
+- **Network emulator**: `agent/tools/netem_proxy.py` (delay, jitter, loss,
+  reordering) and `agent/bench/netem_demo.py` (host + proxy + client run).
+- **Android UI driver**: `scripts/android_ui_connect.py` fills the connect form
+  through `adb` and opens the session.
+- `mss` added to `agent/requirements.txt` for X11 capture.
+- JVM test for the host-to-client clock conversion (11 Android tests now).
+
+### Fixed (found by the emulator test)
+
+- **E2E clock sign**: `RemoteSession` added the ping clock offset instead of
+  subtracting it. The emulator showed `e2e p50 = -5984882 ms`. New helper
+  `hostNsToClientNs(hostNs, offset) = hostNs - offset`; e2e now reads a sane
+  positive value on the emulator.
+- **Keyframe storm**: an empty MediaCodec drain (normal for a pipelined
+  hardware decoder) triggered a keyframe request. During keyboard animation the
+  emulator showed `kf 96/99`. Now a keyframe is requested only after 500 ms
+  with no rendered frame (or at once on a frame gap / decoder error).
+
+### Verified
+
+- Python: 47 tests pass.
+- Android JVM: 11 tests pass; debug APK builds (`artifacts/remotecontrol-debug.apk`).
+- X11 rig: host with `mss` capture + `xdotool` injector against Xvfb; 115 frames,
+  0 dropped, 40 inputs applied, pointer moved via injected events.
+- Emulator: APK installs, connects to the host at `10.0.2.2`, decodes H.264 into
+  a SurfaceView (software `goldfish` decoder), shows live stats, receives touch,
+  text and key input, and runs the foreground service. 640x360@15 is what the
+  emulator holds on 2 vCPU.
+- Netem: 720p60 through 20 ms delay, +-5 ms jitter, 0.2% loss: 55 fps, e2e p50
+  38.6 ms, p99 65.8 ms, inputs not lost.
+
+## 0.1.0 — 2026-12-24
+
+First working prototype of the fast remote-control design.
+
+### Added
+
+- **Python agent** (`agent/remotecontrol`)
+  - ChaCha20-Poly1305 encrypted UDP protocol with replay window, PBKDF2 pairing, per-direction HKDF keys.
+  - Video fragmentation (MTU 1200) and dropping reassembler; on-demand keyframes; gap detection.
+  - Low-latency H.264 settings (`preset=ultrafast`, `tune=zerolatency`, no B-frames, CBR, long GOP, lookahead 0).
+  - Fixed-rate capture loop with synthetic capture, optional mss (X11) and dxcam (DXGI, untested).
+  - Input events (mouse, buttons, wheel, keys, text, close) with ack/resend/dedupe, separate input thread.
+  - Cursor echo packets, ping/pong with host clock for cross-device clock offset.
+  - Injectors: recording, Windows SendInput (untested), X11 xdotool (untested).
+  - CLI: `host`, `client`, `relay`.
+  - Relay server with room rendezvous and fallback datagram forwarding.
+- **Android client** (`android/`)
+  - Kotlin, minSdk 28, targetSdk 35, no AndroidX, no third-party runtime libraries.
+  - Same protocol: crypto, header, secure channel, reassembler, input encoders.
+  - MediaCodec low-latency H.264 decoder into SurfaceView.
+  - RemoteSession: handshake, receive loop, ping/clock offset, decode recovery, input resend, stats.
+  - Touch trackpad (move, tap, long-press right click, two-finger scroll), key buttons, text send.
+  - Foreground keep-alive service (`connectedDevice`).
+- **Tests and tools**
+  - 47 Python tests (unit + loopback end-to-end, including loss recovery through a dropping proxy).
+  - `bench/latency_bench.py`, `bench/interprocess_demo.py`.
+  - `tools/gen_vectors.py` + 10 Android JVM parity tests against Python-generated vectors.
+- **Docs**
+  - `docs/PLAN.md` (original plan, kept intact, with a build-status table).
+  - `docs/RESEARCH.md`, `docs/ARCHITECTURE.md`, `docs/PROTOCOL.md`, `docs/DECISIONS.md`, `docs/TESTING.md`, `docs/protocol_vectors.json`.
+
+### Measured
+
+- 1280x720@60 software encode, two processes, loopback UDP: 59.98 fps, 0 dropped, e2e median 8.61 ms, p99 22.20 ms, input RTT median 0.55 ms.
+- Loss recovery: one dropped frame -> one keyframe request -> recovery; 74 frames in 2.5 s.
+- `gradle assembleDebug` and `gradle testDebugUnitTest` pass; APK in `artifacts/`.
+
+### Known limits
+
+- Not run on an Android device, Windows, or a real network. See the testing notes in docs/TESTING.md.
+- Prototype pairing crypto; must move to a QR token or PAKE.
+- No hardware encoding, no adaptive bitrate, no hole punching, no local cursor drawing yet.

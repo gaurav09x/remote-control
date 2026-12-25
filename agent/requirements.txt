@@ -1,0 +1,6 @@
+av>=14
+cryptography>=43
+numpy>=1.26
+pytest>=8
+pillow>=10
+mss>=10

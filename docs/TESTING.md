@@ -1,0 +1,130 @@
+# Testing
+
+## How to run
+
+```bash
+# Python: all tests (unit + loopback end-to-end), about 15-20 s
+cd agent
+../.venv/bin/python -m pytest
+
+# One loopback benchmark (writes JSON if --out is given)
+../.venv/bin/python bench/latency_bench.py --width 1280 --height 720 --fps 60 --duration 6 \
+    --out bench_1280x720_60.json
+
+# Two separate OS processes over real UDP sockets
+../.venv/bin/python bench/interprocess_demo.py --port 47810 --duration 4
+
+# Two processes through the UDP network emulator (delay, jitter, loss)
+../.venv/bin/python bench/netem_demo.py --port 47840 --duration 5 \
+    --delay-ms 20 --jitter-ms 5 --loss 0.002 --seed 7
+
+# Cross-language vectors (rerun after any protocol change)
+../.venv/bin/python tools/gen_vectors.py
+
+# Android: compile APK + JVM unit tests against the Python vectors
+cd ../android
+ANDROID_HOME=/path/to/android-sdk gradle assembleDebug testDebugUnitTest
+```
+
+Test environment (Xvfb, Android emulator, UDP network emulator):
+
+```bash
+scripts/test_env.sh setup           # once per fresh Linux VM with KVM and ~6 GB free in /tmp
+scripts/test_env.sh x11-start
+scripts/test_env.sh emulator-start
+adb install -r artifacts/remotecontrol-debug.apk
+```
+
+Full details and limits: [TEST_ENV.md](TEST_ENV.md).
+
+## What the Python tests cover
+
+| File | Tests | What is verified |
+|---|---:|---|
+| `test_protocol.py` | 12 | Header pack/unpack, AEAD roundtrip, tamper rejection (payload and header), wrong code rejected, direction keys differ, replay rejected, replay window, bad version, fragment/reassembly (in order, reversed), missing fragment not delivered and cleaned up when a newer frame completes, duplicate fragments, pending limit |
+| `test_inputs.py` | 14 | Roundtrip for every event type, text truncation at 64 bytes, unknown type, short payload, dedupe in order/duplicates/reorder/old |
+| `test_encoder_capture.py` | 6 | Synthetic frame shape and change, encoder/decoder roundtrip, first frame is IDR, later frames not IDR, decoded image quality (mean abs error < 30), forced keyframe, IDR detection |
+| `test_injector.py` | 6 | Recorder, factory, X11 keysym -> Windows virtual-key map, non-Windows guard, bad backend, xdotool guard |
+| `test_relay.py` | 2 | Register/join address exchange, forwarding both directions, unknown room error |
+| `test_e2e.py` | 7 | Handshake + 2 s stream latency budget, input injection and cursor echo, wrong code rejected, loss recovery via dropping proxy, reconnect with a new session without closing the old one cleanly, clean close stops the host, (see table) |
+| `test_security.py` | 4 | 128-bit base32 pairing token, PBKDF2 >= 600k rounds and token sensitivity, host strong token by default, failed-pairing IP lockout |
+
+Total: 51 tests (50 pass + 1 skipped on Windows: the non-Windows injector guard).
+
+### End-to-end tests over real loopback UDP
+
+- `test_handshake_and_latency_budget`: 640x360@30, 2 s. Asserts: at least 40 frames, zero dropped, at least 1 keyframe, at least 20 fps, e2e p50 < 40 ms, e2e p99 < 120 ms, decode p50 < 30 ms, at least 3 pongs, decoded frame shape.
+- `test_input_injection_and_cursor_echo`: sends move, button down/up, wheel, key down/up, text. Asserts all 7 events arrive at the host injector in order with exact values, cursor packets come back, input RTT p50 < 40 ms, no input lost.
+- `test_loss_recovery_requests_keyframe`: a `LossyProxy` drops one fragment of one video frame. Asserts: proxy dropped 1, client detected the gap, client sent a keyframe request, host sent at least 2 keyframes, client received at least 2 keyframes, stream continued (>= 40 frames in 2.5 s). Observed: `dropped_by_proxy=1 frames_dropped=1 keyframe_requests=1 keyframes_sent=2 received=74`.
+- `test_reconnect_with_new_session`: a new session replaces the old one even when the old client disappeared without a `CLOSE`.
+
+## What the Android JVM tests cover
+
+`android/app/src/test/java/.../ProtocolVectorsTest.kt`, 11 tests against vectors produced by the Python code:
+
+- PBKDF2 master key, HKDF direction keys (exact hex match)
+- Sealed `HELLO` is **byte-identical** to Python (same key, nonce, tag) -> ChaCha20-Poly1305 construction matches
+- Opens a Python-sealed `HELLO_ACK` and parses width/height/fps (1280x720@60)
+- Wrong key fails; duplicate packet rejected by the replay window
+- Reassembles 3 Python-generated video fragments fed in reverse order; data, timestamps, size, keyframe flag match
+- All six input encoders match Python byte for byte
+- Header roundtrip; reassembler ignores old frames and delivers incomplete frames only when complete
+- Host-to-client clock conversion (`hostNsToClientNs`), including negative offsets
+
+This proves the two implementations speak the same wire protocol and that the
+e2e clock math is right. Android framework behavior is covered by the emulator
+rig below.
+
+## Test environment rigs (what actually ran)
+
+| Test | What was run | Result | Artifact |
+|---|---|---|---|
+| Virtual X11 capture + injection | Host with `--capture mss --injector x11` on Xvfb 1280x720; Python client for 4 s; `xev` and `xdotool getmouselocation` as observers | 115 frames, 0 dropped, 40 inputs applied, pointer moved via injected events, `xev` saw key events | `docs/TEST_ENV.md` |
+| Android app on API 30 emulator | APK installed, UI form filled via `adb input`, host on `0.0.0.0:47800`, app connected to `10.0.2.2`, software `goldfish` H.264 decoder at 640x360@15 | Live video in SurfaceView, stats overlay with sane fps/ping/decode/e2e, touch/text/key input reached the host, cursor echoes received, foreground service `isForeground=true` | (not included) |
+| Network emulator | `netem_demo.py`: 720p60 5 s through 20 ms delay +-5 ms jitter, 0.2% loss | 277 frames (55.4 fps), 7 dropped, 8 keyframes, e2e p50 38.6 ms, p99 65.8 ms, input RTT p50 45.3 ms, 0 inputs lost | (not included) |
+
+### Bugs the emulator test found (both fixed)
+
+1. **E2E clock sign.** The first emulator run showed `e2e p50 = -5984882.11 ms`.
+   The host offset is `host - client`, so converting a host capture stamp needs
+   `capture - offset`, not `capture + offset`. Fixed (`Protocol.kt`
+   `hostNsToClientNs`, used in `RemoteSession.kt`) and covered by a JVM test.
+2. **Keyframe storm.** When `dequeueOutputBuffer(info, 0)` returned no frame
+   (normal for a pipelined hardware decoder), the client asked for a keyframe.
+   During keyboard animation the emulator showed `kf 96/99` and 100 keyframes in
+   1037 frames. Fixed: ask only after **500 ms with no rendered frame**; a
+   frame-id gap or decoder error still asks at once.
+
+## What is NOT tested
+
+1. **Real Android phone**: covered on a test device (Android 14, 5 GHz Wi-Fi). Still open: two-finger scroll had no scripted adb test, and other vendors' decoders are unknown.
+2. **Windows agent**: DXGI capture (`DxgiCapture` via dxcam) and
+   `WinSendInput`. The code exists and the key map is unit-tested; the Win32
+   calls were never executed.
+3. **X11 on a real desktop**: `MssCapture` and `X11Xdotool` ran against Xvfb
+   (virtual 1280x720 display), not a physical monitor/desktop.
+4. **Real network**: loopback and an in-process UDP emulator only. No Wi-Fi
+   radio, internet, NAT, or packet loss from a real link.
+5. **Relay over a real network**: tested on loopback only. Relay messages are
+   not authenticated (session crypto still protects payloads).
+6. **Camera / glass-to-glass latency**: needs two real devices and a
+   high-frame-rate camera.
+7. **Hardware encoding**: no NVENC / Quick Sync / VideoToolbox here; all numbers
+   are software libx264 on 2 vCPU.
+
+## How the numbers are measured
+
+Host and client put `time.monotonic_ns()` stamps in the video metadata at
+capture and encode, and the client stamps receive and decode-finish with the
+same clock (loopback / emulator host on one machine: one clock). Android uses
+ping-based clock offset to estimate the same numbers across two devices; this
+path was verified on the emulator after the D-013 fix. Percentiles use linear
+interpolation over all frames in the run. Input RTT is send time -> `INPUT_ACK`
+receive time.
+
+## CI idea (not set up)
+
+Run `pytest` and `gradle testDebugUnitTest` on each change. Both finish in a
+couple of minutes and need no device. Add the two-process demo and the network
+emulator demo as smoke tests. The Android emulator rig needs KVM and about 6 GB
+of free space, so it is a separate, slower job.
