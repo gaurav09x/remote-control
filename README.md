@@ -92,8 +92,11 @@ and install it on the phone. To build the APK yourself, see
 
 2. Open the app on the phone.
 3. Tap **Find laptop on this Wi-Fi** to fill in the address and port from the
-   host's beacon. If the beacon is not heard, type the laptop address and port
-   by hand (use the laptop's LAN IP or its Tailscale IP).
+   host's beacon. When several laptops on the same network answer, the app
+   shows a list with each laptop name and host id, and you pick your own. If
+   you type or already saved a host id, the app uses only the matching laptop.
+   If the beacon is not heard, type the laptop address and port by hand (use
+   the laptop's LAN IP or its Tailscale IP).
 4. Enter the pairing code and host ID from the host output, then tap
    **Connect**.
 
@@ -195,8 +198,8 @@ The release workflow needs three repository secrets:
 To publish a release, tag the commit and push the tag:
 
 ```bash
-git tag v0.6.0
-git push origin v0.6.0
+git tag v0.6.1
+git push origin v0.6.1
 ```
 
 ## Repository layout
@@ -263,6 +266,7 @@ Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 | Phone cannot connect | Start the host with `--bind 0.0.0.0`, allow UDP 47800 inbound in Windows Firewall, and check the address shown in the PAIRING line. |
 | "Pairing rejected" | The code does not match the host. Run `pairing` on the laptop, or `pairing --rotate` and enter the new code. |
 | Host exits at once | Another host is already running. The instance lock allows one host per user. |
+| Host does not start after login | Check `%LOCALAPPDATA%\RemoteControl\host.log`. Run `scripts/setup_windows.ps1` again to rebuild the Startup shortcut and the Python environment. |
 | No video, black screen | Use the High preset, check `%LOCALAPPDATA%\RemoteControl\host.log`, and make sure the phone is on 5 GHz Wi-Fi for best results. |
 
 ## Documentation

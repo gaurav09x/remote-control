@@ -2,6 +2,7 @@ package com.example.remotecontrol
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -13,6 +14,9 @@ import android.widget.EditText
 import android.widget.TextView
 import java.net.DatagramPacket
 import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
+
+private data class Beacon(val ip: String, val port: Int, val hostId: String, val name: String)
 
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,38 +55,83 @@ class MainActivity : Activity() {
             statusText.text = "Found laptop at $ip. Enter the code, then tap Connect."
         }
 
-        fun discover(timeoutMs: Int, onDone: (Boolean) -> Unit = {}) {
+        // Collect beacons for the full timeout. When a host id is typed or
+        // saved, keep only that laptop so other laptops on the same network
+        // are never picked. With no host id, let the user choose by name.
+        fun discover(timeoutMs: Int, targetHostId: String, onDone: (Beacon?) -> Unit = {}) {
             statusText.text = "Looking for a laptop on this Wi-Fi..."
             Thread {
-                var found = false
+                val wanted = targetHostId.trim().lowercase().replace("-", "")
+                val found = LinkedHashMap<String, Beacon>()
                 var sock: DatagramSocket? = null
                 try {
                     sock = DatagramSocket(null)
                     sock.reuseAddress = true
                     sock.bind(InetSocketAddress(47821))
-                    sock.soTimeout = timeoutMs
+                    val deadline = System.currentTimeMillis() + timeoutMs
                     val buf = ByteArray(256)
-                    val packet = DatagramPacket(buf, buf.size)
-                    sock.receive(packet)
-                    val text = String(packet.data, 0, packet.length, Charsets.US_ASCII).trim()
-                    val parts = text.split(" ")
-                    if (parts.size >= 3 && parts[0] == "RC1") {
-                        val ip = packet.address.hostAddress ?: ""
-                        val port = parts[2].toIntOrNull() ?: 47800
-                        val hostId = parts[1]
-                        found = true
-                        runOnUiThread { fillFromDiscovery(ip, port, hostId) }
+                    while (true) {
+                        val left = deadline - System.currentTimeMillis()
+                        if (left <= 0) break
+                        sock.soTimeout = left.toInt().coerceAtLeast(1)
+                        val packet = DatagramPacket(buf, buf.size)
+                        try {
+                            sock.receive(packet)
+                        } catch (_: SocketTimeoutException) {
+                            break
+                        }
+                        val text = String(packet.data, 0, packet.length, Charsets.US_ASCII).trim()
+                        val parts = text.split(" ")
+                        if (parts.size >= 3 && parts[0] == "RC1") {
+                            val ip = packet.address.hostAddress ?: ""
+                            val port = parts[2].toIntOrNull() ?: 47800
+                            val hostId = parts[1].lowercase()
+                            if (ip.isEmpty() || hostId.isEmpty()) continue
+                            if (wanted.isNotEmpty() && hostId != wanted) continue
+                            val name = if (parts.size >= 4) parts[3].replace('_', ' ') else ""
+                            found[hostId + "@" + ip] = Beacon(ip, port, hostId, name)
+                        }
                     }
                 } catch (_: Exception) {
-                    // Timeout or no beacon: keep the saved or typed values.
+                    // No network or socket error: keep the saved or typed values.
                 } finally {
                     try { sock?.close() } catch (_: Exception) {}
                 }
-                runOnUiThread { onDone(found) }
+                val list = found.values.toList()
+                runOnUiThread {
+                    when {
+                        list.isEmpty() -> onDone(null)
+                        list.size == 1 -> onDone(list[0])
+                        else -> {
+                            val labels = list.map { b ->
+                                val who = if (b.name.isNotEmpty()) "${b.name} - " else ""
+                                "$who${b.ip} (${b.hostId.take(8)})"
+                            }.toTypedArray()
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Choose your laptop")
+                                .setItems(labels) { _, which -> onDone(list[which]) }
+                                .setOnCancelListener { onDone(null) }
+                                .show()
+                        }
+                    }
+                }
             }.start()
         }
 
-        findButton.setOnClickListener { discover(3000) }
+        findButton.setOnClickListener {
+            val target = hostIdInput.text.toString().trim()
+            discover(3000, target) { beacon ->
+                if (beacon == null) {
+                    statusText.text = if (target.isNotEmpty()) {
+                        "No laptop with this host id found on this Wi-Fi. Check the host id and try again."
+                    } else {
+                        "No laptop found on this Wi-Fi. Type the address and port by hand."
+                    }
+                } else {
+                    fillFromDiscovery(beacon.ip, beacon.port, beacon.hostId)
+                }
+            }
+        }
 
         connectButton.setOnClickListener {
             val host = hostInput.text.toString().trim()
@@ -118,9 +167,11 @@ class MainActivity : Activity() {
         // the saved address (for example a Tailscale address) and connect.
         if (hasSavedLaptop && savedInstanceState == null) {
             statusText.text = "Looking for laptop on this Wi-Fi..."
-            discover(1500) { found ->
-                if (!found) {
+            discover(1500, hostIdInput.text.toString()) { beacon ->
+                if (beacon == null) {
                     statusText.text = "Not found on this Wi-Fi. Using saved address."
+                } else {
+                    fillFromDiscovery(beacon.ip, beacon.port, beacon.hostId)
                 }
                 connectButton.postDelayed({
                     if (!isFinishing && !isDestroyed) connectButton.performClick()

@@ -4,3 +4,4 @@ numpy>=1.26
 pytest>=8
 pillow>=10
 mss>=10
+dxcam>=0.3.0; sys_platform == "win32"

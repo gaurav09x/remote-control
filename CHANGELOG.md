@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.6.1 — 2026-12-25
+
+Fixes for a fresh Windows install and for shared networks.
+
+### Host
+
+- **Startup launcher works on a fresh install:** `scripts/start_host.cmd`
+  forced DXGI capture (`--capture dxgis`), but `dxcam` was not in
+  `requirements.txt`, so the host exited at once. This also broke the Startup
+  shortcut and `host_hidden.vbs`. The launcher now uses `--capture auto`,
+  which falls back to `mss`, and `dxcam` is listed for Windows in
+  `requirements.txt`. The launcher also logs a clear line when `.venv` is
+  missing.
+- **Setup after winget Python:** reloads PATH after installing Python and
+  stops with a clear message if Python is still not found.
+- **LAN beacon:** adds the laptop hostname after the port
+  (`RC1 <host_id> <port> <hostname>`). Older clients ignore the extra field.
+
+### Android 0.6.1
+
+- **Shared-network discovery:** the app listens for the full timeout and
+  matches beacons by host id. A typed or saved host id is never replaced by
+  another laptop. With no host id yet, a list shows each laptop name, IP and
+  host id so the user picks their own.
+
+### Verified
+
+- Python: 65 tests (64 pass, 1 skip on Windows).
+- Android: `assembleDebug testDebugUnitTest` passes.
+- Beacon check: a host sends `RC1 <host_id> <port> <hostname>`.
+
 ## 0.6.0 — 2026-12-25
 
 First batch: always-ready host, quality presets,

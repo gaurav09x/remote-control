@@ -18,6 +18,12 @@ if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
         Write-Host "Install Python 3.11 from https://www.python.org/downloads/ then run this script again."
         exit 1
     }
+    # Reload PATH so a Python installed by winget is found in this session.
+    $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+        Write-Host "Python is installed but not on PATH yet. Close this window, open a new PowerShell, and run this script again."
+        exit 1
+    }
 }
 
 # 2. Virtual environment

@@ -6,8 +6,10 @@ targetSdk 35.
 ## What it does
 
 1. `MainActivity`: form for the laptop address, UDP port (default 47800),
-   pairing code and host ID. **Find laptop on this Wi-Fi** listens for the
-   host's UDP beacon and fills the fields. A saved laptop is filled in and
+   pairing code and host ID. **Find laptop on this Wi-Fi** listens for host
+   beacons and fills the fields. Beacons are matched by host ID, so on a shared
+   network the app picks only your laptop. With no host ID yet, it shows a
+   list of the laptops that answered. A saved laptop is filled in and
    connected automatically on a fresh launch.
 2. `SessionActivity`: opens the UDP session, shows the decoded H.264 stream in
    a `SurfaceView`, shows an auto-hiding stats overlay, and sends direct

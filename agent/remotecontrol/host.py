@@ -210,7 +210,12 @@ class Host:
             beacon_sock.setsockopt(_s.SOL_SOCKET, _s.SO_BROADCAST, 1)
         except OSError:
             pass
-        msg = f"RC1 {self.host_id.hex()} {self.cfg.port}".encode("ascii")
+        # Hostname helps the phone tell laptops apart on a shared network.
+        name = "".join(
+            ch if 33 <= ord(ch) <= 126 and ch != " " else "_"
+            for ch in socket.gethostname()
+        )[:32] or "windows"
+        msg = f"RC1 {self.host_id.hex()} {self.cfg.port} {name}".encode("ascii")
         while not self._stop.is_set():
             try:
                 beacon_sock.sendto(msg, ("255.255.255.255", 47821))
