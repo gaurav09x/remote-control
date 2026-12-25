@@ -1,6 +1,13 @@
 # Build the Android release APK locally.
-# Set RC_STORE_PASSWORD and RC_KEY_PASSWORD in your environment before running.
-# Set JAVA_HOME and ANDROID_HOME (or ANDROID_SDK_ROOT) as well.
+#
+# Before running, set these environment variables:
+#   RC_STORE_PASSWORD  keystore password
+#   RC_KEY_PASSWORD    key password
+#   JAVA_HOME          JDK 17
+#   ANDROID_HOME       Android SDK (or ANDROID_SDK_ROOT)
+# Optional:
+#   RC_KEYSTORE_PATH   keystore file (default: android\remotecontrol-release.jks)
+#   RC_KEY_ALIAS       key alias (default: remotecontrol)
 
 $ErrorActionPreference = "Stop"
 
@@ -12,15 +19,18 @@ if (-not $env:ANDROID_HOME -and -not $env:ANDROID_SDK_ROOT) { throw "ANDROID_HOM
 $androidHome = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
 $env:ANDROID_SDK_ROOT = $androidHome
 
-$gradle = Join-Path $env:JAVA_HOME "bin\gradle.exe"
-if (-not (Test-Path $gradle)) {
-    # fallback to system gradle
-    $gradle = "gradle"
+$androidDir = Join-Path $PSScriptRoot "..\android"
+$keystore = if ($env:RC_KEYSTORE_PATH) { $env:RC_KEYSTORE_PATH } else { Join-Path $androidDir "remotecontrol-release.jks" }
+if (-not (Test-Path $keystore)) {
+    throw "Keystore not found at $keystore. Create it first (see README.md) or set RC_KEYSTORE_PATH."
 }
 
-Push-Location (Join-Path $PSScriptRoot "..\android")
+Push-Location $androidDir
 try {
-    & $gradle assembleRelease --no-daemon
+    & ".\gradlew.bat" assembleRelease --no-daemon
+    if ($LASTEXITCODE -ne 0) { throw "Gradle failed with exit code $LASTEXITCODE" }
+    Write-Host ""
+    Write-Host "Release APK: app\build\outputs\apk\release\app-release.apk"
 } finally {
     Pop-Location
 }

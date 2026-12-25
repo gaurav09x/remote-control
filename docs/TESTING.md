@@ -3,9 +3,10 @@
 ## How to run
 
 ```bash
-# Python: all tests (unit + loopback end-to-end), about 15-20 s
+# Python: all tests (unit, security + loopback end-to-end), about 15-20 s
 cd agent
-../.venv/bin/python -m pytest
+../.venv/bin/python -m pytest        # Linux and macOS
+..\.venv\Scripts\python.exe -m pytest   # Windows
 
 # One loopback benchmark (writes JSON if --out is given)
 ../.venv/bin/python bench/latency_bench.py --width 1280 --height 720 --fps 60 --duration 6 \
@@ -23,7 +24,7 @@ cd agent
 
 # Android: compile APK + JVM unit tests against the Python vectors
 cd ../android
-ANDROID_HOME=/path/to/android-sdk gradle assembleDebug testDebugUnitTest
+ANDROID_HOME=/path/to/android-sdk ./gradlew assembleDebug testDebugUnitTest
 ```
 
 Test environment (Xvfb, Android emulator, UDP network emulator):
@@ -32,7 +33,7 @@ Test environment (Xvfb, Android emulator, UDP network emulator):
 scripts/test_env.sh setup           # once per fresh Linux VM with KVM and ~6 GB free in /tmp
 scripts/test_env.sh x11-start
 scripts/test_env.sh emulator-start
-adb install -r artifacts/remotecontrol-debug.apk
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Full details and limits: [TEST_ENV.md](TEST_ENV.md).
@@ -42,14 +43,16 @@ Full details and limits: [TEST_ENV.md](TEST_ENV.md).
 | File | Tests | What is verified |
 |---|---:|---|
 | `test_protocol.py` | 12 | Header pack/unpack, AEAD roundtrip, tamper rejection (payload and header), wrong code rejected, direction keys differ, replay rejected, replay window, bad version, fragment/reassembly (in order, reversed), missing fragment not delivered and cleaned up when a newer frame completes, duplicate fragments, pending limit |
-| `test_inputs.py` | 14 | Roundtrip for every event type, text truncation at 64 bytes, unknown type, short payload, dedupe in order/duplicates/reorder/old |
-| `test_encoder_capture.py` | 6 | Synthetic frame shape and change, encoder/decoder roundtrip, first frame is IDR, later frames not IDR, decoded image quality (mean abs error < 30), forced keyframe, IDR detection |
+| `test_inputs.py` | 16 | Roundtrip for every event type, text truncation at 64 bytes, unknown type, short payload, dedupe in order/duplicates/reorder/old |
+| `test_encoder_capture.py` | 5 | Synthetic frame shape and change, encoder/decoder roundtrip, first frame is IDR, later frames not IDR, decoded image quality (mean abs error < 30), forced keyframe, IDR detection |
 | `test_injector.py` | 6 | Recorder, factory, X11 keysym -> Windows virtual-key map, non-Windows guard, bad backend, xdotool guard |
 | `test_relay.py` | 2 | Register/join address exchange, forwarding both directions, unknown room error |
-| `test_e2e.py` | 7 | Handshake + 2 s stream latency budget, input injection and cursor echo, wrong code rejected, loss recovery via dropping proxy, reconnect with a new session without closing the old one cleanly, clean close stops the host, (see table) |
+| `test_e2e.py` | 6 | Handshake + 2 s stream latency budget, input injection and cursor echo, wrong code rejected, loss recovery via dropping proxy, reconnect with a new session without closing the old one cleanly, clean close stops the host |
 | `test_security.py` | 4 | 128-bit base32 pairing token, PBKDF2 >= 600k rounds and token sensitivity, host strong token by default, failed-pairing IP lockout |
+| `test_pairing.py` | 6 | Saved pairing create/reuse/rotate, corrupt file, host survives client close and applies rotation, explicit code ignores the file |
+| `test_features_060.py` | 8 | Encoder auto selection and fallback, quality preset changes fps and bitrate, instance lock, keep-awake, LAN beacon |
 
-Total: 51 tests (50 pass + 1 skipped on Windows: the non-Windows injector guard).
+Total: 65 tests. One test skips on Windows (the non-Windows injector guard).
 
 ### End-to-end tests over real loopback UDP
 
@@ -122,9 +125,18 @@ path was verified on the emulator after the D-013 fix. Percentiles use linear
 interpolation over all frames in the run. Input RTT is send time -> `INPUT_ACK`
 receive time.
 
-## CI idea (not set up)
+## Continuous integration
 
-Run `pytest` and `gradle testDebugUnitTest` on each change. Both finish in a
-couple of minutes and need no device. Add the two-process demo and the network
-emulator demo as smoke tests. The Android emulator rig needs KVM and about 6 GB
-of free space, so it is a separate, slower job.
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request:
+
+- Python: installs `agent/requirements.txt` and runs `pytest`.
+- Android: installs platform 35 and build-tools 35.0.0, then runs
+  `./gradlew assembleDebug testDebugUnitTest`.
+
+`.github/workflows/android-release.yml` runs on `v*` tags and by hand. It builds
+the signed, minified release APK and attaches it to the GitHub release. It
+needs the repository secrets `KEYSTORE_BASE64`, `RC_STORE_PASSWORD` and
+`RC_KEY_PASSWORD`.
+
+The Android emulator rig needs KVM and about 6 GB of free space, so it stays a
+manual job (see [TEST_ENV.md](TEST_ENV.md)).

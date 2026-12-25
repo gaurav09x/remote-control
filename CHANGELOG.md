@@ -112,7 +112,7 @@ Remembered pairing, so you do not need to copy the code from the laptop.
   and streamed, the previous code failed; the host stayed alive after the
   client closed.
 - Android build passes. 0.5.0 installed on the phone; it connected to the
-  host over Tailscale (`client connected from 100.65.53.95`, session
+  host over Tailscale (`client connected from 100.x.y.z`, session
   `0xf00542f6`, streamed about 3000 frames up to 58 fps) and saved the
   laptop in `shared_prefs/pairing.xml` as an encrypted blob (no plain code
   in the file). Cold-start prefill was not scripted because the USB link
@@ -257,7 +257,7 @@ Test environment and fixes found by running the app.
 ### Verified
 
 - Python: 47 tests pass.
-- Android JVM: 11 tests pass; debug APK builds (`artifacts/remotecontrol-debug.apk`).
+- Android JVM: 11 tests pass; debug APK builds (`android/app/build/outputs/apk/debug/app-debug.apk`).
 - X11 rig: host with `mss` capture + `xdotool` injector against Xvfb; 115 frames,
   0 dropped, 40 inputs applied, pointer moved via injected events.
 - Emulator: APK installs, connects to the host at `10.0.2.2`, decodes H.264 into
@@ -302,7 +302,7 @@ First working prototype of the fast remote-control design.
 
 - 1280x720@60 software encode, two processes, loopback UDP: 59.98 fps, 0 dropped, e2e median 8.61 ms, p99 22.20 ms, input RTT median 0.55 ms.
 - Loss recovery: one dropped frame -> one keyframe request -> recovery; 74 frames in 2.5 s.
-- `gradle assembleDebug` and `gradle testDebugUnitTest` pass; APK in `artifacts/`.
+- `gradle assembleDebug` and `gradle testDebugUnitTest` pass; APK in `android/app/build/outputs/apk/debug/`.
 
 ### Known limits
 

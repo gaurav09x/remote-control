@@ -10,9 +10,9 @@ tests, we built three local rigs:
 | UDP network emulator (`tools/netem_proxy.py`) | Delay, jitter, loss, reordering on real UDP sockets | The protocol handles a slow, jittery, lossy link and recovers | Real Wi-Fi, NAT, internet paths |
 
 Everything lives in `/tmp/rc-tools` (about 6 GB). The workspace holds the
-recreation script [scripts/test_env.sh](../scripts/test_env.sh) and the results
-in [docs/results/](results/). `setup` downloads the JDK, Android SDK, emulator,
-API 30 image, and X11 packages. No sudo is needed.
+recreation script [scripts/test_env.sh](../scripts/test_env.sh). `setup`
+downloads the JDK, Android SDK, emulator, API 30 image, and X11 packages. No
+sudo is needed. Raw results and screenshots are not committed.
 
 ```bash
 scripts/test_env.sh setup           # once per fresh VM (10-15 min, ~6 GB in /tmp)
@@ -53,8 +53,7 @@ What was observed: the host captured the real Xvfb framebuffer through `mss`,
 the client received 115 frames with 0 drops, 40 inputs were applied, the
 pointer moved via `xdotool` (checked with `xdotool getmouselocation`), and
 `xev` received injected key events. The decoded frame is
-`docs/results/x11_frame.ppm`-equivalent (the client can save it with
-`--save-frame`).
+saved with `--save-frame`.
 
 ## 2. Android 11 emulator
 
@@ -92,7 +91,7 @@ Run flow:
 
 ```bash
 scripts/test_env.sh emulator-start
-adb install -r artifacts/remotecontrol-debug.apk
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 # host: synthetic capture, recording injector, 15 fps is what the software
 # decoder in the emulator can hold without frame loss
 cd agent && ../.venv/bin/python -m remotecontrol host --bind 0.0.0.0 --port 47800 \
@@ -102,8 +101,7 @@ python3 scripts/android_ui_connect.py --host 10.0.2.2 --port 47800 \
     --code 123456 --host-id <host id>
 ```
 
-What was observed (screenshots: `docs/results/android_session.png` stable,
-`docs/results/android_input.png` after input):
+What was observed:
 
 - APK installs, form validates and opens the session, handshake succeeds over
   the emulator NAT (`10.0.2.2`), H.264 is decoded by

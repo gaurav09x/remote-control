@@ -11,15 +11,17 @@ android/app/build/
 android/local.properties
 *.apk
 
-# Local logs and results
-*.log
-docs/results/
-
-# OS
+# IDE and OS
+.idea/
+*.iml
+.vscode/
 .DS_Store
 Thumbs.db
 
-# Signing (keep the keystore and passwords private)
+# Local logs and test output
+*.log
+docs/results/
+
+# Signing secrets (never commit the keystore, passwords or built APKs)
 android/remotecontrol-release.jks
-android/local.properties
 artifacts/*.apk
