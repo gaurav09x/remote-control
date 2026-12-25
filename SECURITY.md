@@ -23,9 +23,7 @@ input handling, the Android app and the host scripts.
 
 ## Design notes
 
-The security model and its known limits are in
-[docs/DECISIONS.md](docs/DECISIONS.md). The README has user-facing security
-notes.
+The README has the security model and its known limits.
 
 ## Supported versions
 

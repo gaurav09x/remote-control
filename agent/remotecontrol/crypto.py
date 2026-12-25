@@ -5,8 +5,8 @@ the host) is stretched with PBKDF2-SHA256 (600k rounds) using the host id as
 salt. Each session derives two keys (client->host, host->client) with HKDF so
 the two directions never reuse a nonce.
 
-See docs/DECISIONS.md (D-004, D-015). A custom short code can still be given
-with `--code` for tests; it is then as weak as the code's entropy.
+A custom short code can still be given with `--code` for tests; it is then as
+weak as the code's entropy.
 """
 from __future__ import annotations
 

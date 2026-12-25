@@ -9,7 +9,7 @@ import android.view.Surface
 /**
  * Hardware H.264 decoder that renders straight into a Surface.
  *
- * Low-latency choices (see docs/DECISIONS.md D-007):
+ * Low-latency choices:
  *  - KEY_LOW_LATENCY before configure() on API 30+, plus the runtime
  *    parameter key after start (best effort, ignored if unsupported).
  *  - releaseOutputBuffer(index, true): render at once, never hold a frame.

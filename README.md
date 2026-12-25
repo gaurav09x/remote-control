@@ -211,7 +211,7 @@ android/               Kotlin Android client
   app/src/main/        app source and layouts
   app/src/test/        JVM protocol parity tests
 scripts/               Windows setup, auto-start and build scripts
-docs/                  architecture, protocol, decisions, testing notes
+docs/                  architecture, protocol and testing notes
 ```
 
 ## Testing
@@ -251,8 +251,7 @@ Details and limits: [docs/TESTING.md](docs/TESTING.md).
   cleartext traffic turned off, and stores pairing details with a key held in
   the Android Keystore.
 - Known limits: no forward secrecy, no PAKE, and relay control messages are
-  unauthenticated (payloads stay end-to-end encrypted). See
-  [docs/DECISIONS.md](docs/DECISIONS.md).
+  unauthenticated (payloads stay end-to-end encrypted).
 
 Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 
@@ -270,9 +269,7 @@ Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Protocol](docs/PROTOCOL.md)
-- [Design decisions](docs/DECISIONS.md)
-- [Testing](docs/TESTING.md) and [test environment](docs/TEST_ENV.md)
-- [Research notes](docs/RESEARCH.md)
+- [Testing](docs/TESTING.md)
 - [Changelog](CHANGELOG.md)
 
 ## Contributing

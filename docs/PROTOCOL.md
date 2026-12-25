@@ -115,7 +115,7 @@ offset = t_host + rtt/2 - t1_client      // host clock minus client clock
 e2e_ms = (decode_done_client + offset - capture_ns) / 1e6
 ```
 
-This lets the Android stats overlay show true capture-to-decode time across two devices without synced clocks. Note that `capture_ns - offset` is the capture time on the client clock. The Kotlin client now uses this formula; the first emulator test had the sign wrong and showed a large negative e2e (see `DECISIONS.md` D-013).
+This lets the Android stats overlay show true capture-to-decode time across two devices without synced clocks. Note that `capture_ns - offset` is the capture time on the client clock. The Kotlin client now uses this formula; an early emulator test had the sign wrong and showed a large negative e2e.
 
 ### Relay messages (JSON over UDP, default port 47801)
 

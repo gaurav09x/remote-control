@@ -2,7 +2,7 @@
 
 ## 0.6.0 — 2026-12-25
 
-First batch from `docs/IDEAS.md` Part A: always-ready host, quality presets,
+First batch: always-ready host, quality presets,
 encoder choice, auto-connect and auto-reconnect.
 
 ### Host
@@ -235,7 +235,6 @@ Test environment and fixes found by running the app.
 - **Test environment** (Linux VM, no root): `scripts/test_env.sh` downloads and
   sets up the toolchain, an Xvfb virtual display, Android 11 (API 30) emulator
   with KVM, an 800 MB AVD and X11 libs under `/tmp/rc-tools`.
-  See `docs/TEST_ENV.md`.
 - **Network emulator**: `agent/tools/netem_proxy.py` (delay, jitter, loss,
   reordering) and `agent/bench/netem_demo.py` (host + proxy + client run).
 - **Android UI driver**: `scripts/android_ui_connect.py` fills the connect form
@@ -295,8 +294,7 @@ First working prototype of the fast remote-control design.
   - `bench/latency_bench.py`, `bench/interprocess_demo.py`.
   - `tools/gen_vectors.py` + 10 Android JVM parity tests against Python-generated vectors.
 - **Docs**
-  - `docs/PLAN.md` (original plan, kept intact, with a build-status table).
-  - `docs/RESEARCH.md`, `docs/ARCHITECTURE.md`, `docs/PROTOCOL.md`, `docs/DECISIONS.md`, `docs/TESTING.md`, `docs/protocol_vectors.json`.
+  - `docs/ARCHITECTURE.md`, `docs/PROTOCOL.md`, `docs/TESTING.md`, `docs/protocol_vectors.json`.
 
 ### Measured
 

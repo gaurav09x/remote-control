@@ -113,7 +113,7 @@ class DxgiCapture(CaptureSource):
         if frame is not None:
             self._last = frame
         # DXGI only produces a new frame when the desktop changes. Re-send the
-        # last frame so the stream keeps a steady clock (see docs/DECISIONS.md).
+        # last frame so the stream keeps a steady clock.
         return self._last
 
 

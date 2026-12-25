@@ -94,7 +94,7 @@ At 1280x720@60 loopback with software encode/decode (two processes, (not include
 | Capture -> complete frame received | 6.45 ms | 17.62 ms |
 | Capture -> decoded | 8.61 ms | 22.20 ms |
 
-Decode call alone: 1.96 ms median. Input RTT: 0.55 ms median. So on loopback the pipeline overhead is under 10 ms at 720p60 with a software encoder, which matches the plan's target budget. Real Wi-Fi and internet add the distance and jitter shown in `docs/PLAN.md`.
+Decode call alone: 1.96 ms median. Input RTT: 0.55 ms median. So on loopback the pipeline overhead is under 10 ms at 720p60 with a software encoder, which meets the latency target. Real Wi-Fi and internet add more distance and jitter.
 
 ## Failure handling
 

@@ -106,7 +106,7 @@ open(p, "w").write(s)
 PY
   # Emulator 37 forces a 6 GiB userdata partition (and asks for 7.2 GiB free)
   # only when userdata-qemu.img does not exist yet. Pre-create a small ext4
-  # image so first boot skips that rule. See docs/TEST_ENV.md.
+  # image so first boot skips that rule.
   local ud="$AVD_HOME/$AVD_NAME.avd/userdata-qemu.img"
   if [ ! -f "$ud" ]; then
     log "create 800 MB ext4 userdata image"

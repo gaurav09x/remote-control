@@ -36,8 +36,6 @@ scripts/test_env.sh emulator-start
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Full details and limits: [TEST_ENV.md](TEST_ENV.md).
-
 ## What the Python tests cover
 
 | File | Tests | What is verified |
@@ -80,11 +78,11 @@ rig below.
 
 ## Test environment rigs (what actually ran)
 
-| Test | What was run | Result | Artifact |
-|---|---|---|---|
-| Virtual X11 capture + injection | Host with `--capture mss --injector x11` on Xvfb 1280x720; Python client for 4 s; `xev` and `xdotool getmouselocation` as observers | 115 frames, 0 dropped, 40 inputs applied, pointer moved via injected events, `xev` saw key events | `docs/TEST_ENV.md` |
-| Android app on API 30 emulator | APK installed, UI form filled via `adb input`, host on `0.0.0.0:47800`, app connected to `10.0.2.2`, software `goldfish` H.264 decoder at 640x360@15 | Live video in SurfaceView, stats overlay with sane fps/ping/decode/e2e, touch/text/key input reached the host, cursor echoes received, foreground service `isForeground=true` | (not included) |
-| Network emulator | `netem_demo.py`: 720p60 5 s through 20 ms delay +-5 ms jitter, 0.2% loss | 277 frames (55.4 fps), 7 dropped, 8 keyframes, e2e p50 38.6 ms, p99 65.8 ms, input RTT p50 45.3 ms, 0 inputs lost | (not included) |
+| Test | What was run | Result |
+|---|---|---|
+| Virtual X11 capture + injection | Host with `--capture mss --injector x11` on Xvfb 1280x720; Python client for 4 s; `xev` and `xdotool getmouselocation` as observers | 115 frames, 0 dropped, 40 inputs applied, pointer moved via injected events, `xev` saw key events |
+| Android app on API 30 emulator | APK installed, UI form filled via `adb input`, host on `0.0.0.0:47800`, app connected to `10.0.2.2`, software `goldfish` H.264 decoder at 640x360@15 | Live video in SurfaceView, stats overlay with sane fps/ping/decode/e2e, touch/text/key input reached the host, cursor echoes received, foreground service `isForeground=true` |
+| Network emulator | `netem_demo.py`: 720p60 5 s through 20 ms delay +-5 ms jitter, 0.2% loss | 277 frames (55.4 fps), 7 dropped, 8 keyframes, e2e p50 38.6 ms, p99 65.8 ms, input RTT p50 45.3 ms, 0 inputs lost |
 
 ### Bugs the emulator test found (both fixed)
 
@@ -121,7 +119,7 @@ Host and client put `time.monotonic_ns()` stamps in the video metadata at
 capture and encode, and the client stamps receive and decode-finish with the
 same clock (loopback / emulator host on one machine: one clock). Android uses
 ping-based clock offset to estimate the same numbers across two devices; this
-path was verified on the emulator after the D-013 fix. Percentiles use linear
+path was verified on the emulator. Percentiles use linear
 interpolation over all frames in the run. Input RTT is send time -> `INPUT_ACK`
 receive time.
 
@@ -139,4 +137,4 @@ needs the repository secrets `KEYSTORE_BASE64`, `RC_STORE_PASSWORD` and
 `RC_KEY_PASSWORD`.
 
 The Android emulator rig needs KVM and about 6 GB of free space, so it stays a
-manual job (see [TEST_ENV.md](TEST_ENV.md)).
+manual job.
