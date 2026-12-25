@@ -1,285 +1,90 @@
 # RemoteControl
 
-Low-latency remote control of a Windows PC from an Android phone over your
-local network or Tailscale.
+An Android app that controls a laptop over UDP with low latency. This repository holds the working prototype: a Python laptop agent, a native Android client (landscape, direct touch: tap anywhere on the video clicks that point on the laptop), a UDP relay, tests and measured results.
 
-[![CI](https://github.com/gaurav09x/remote-control/actions/workflows/ci.yml/badge.svg)](https://github.com/gaurav09x/remote-control/actions/workflows/ci.yml)
+The full design and the evidence behind it are in [docs/PLAN.md](docs/PLAN.md) and [docs/RESEARCH.md](docs/RESEARCH.md). Future ideas and the backlog are in [docs/IDEAS.md](docs/IDEAS.md).
 
-## Features
+## What is in the box
 
-- **Fast direct touch:** tap, drag, long press (right click), two-finger scroll,
-  zoom (80% to 400%) and pan on the live desktop.
-- **Encrypted transport:** UDP with ChaCha20-Poly1305, a 128-bit pairing token,
-  PBKDF2-SHA256 (600,000 rounds) and separate keys per direction.
-- **Easy pairing:** remembered pairing on both sides, plus a LAN beacon so the
-  phone can find the laptop on the same Wi-Fi network.
-- **Auto-reconnect:** the phone reconnects after a network change or a host
-  restart. A rejected pairing code stops at once.
-- **Quality presets:** Low (20 fps, 1.5 Mbps), Med (30 fps, 2.5 Mbps) and
-  High (60 fps, 4 Mbps).
-- **Clean screen:** the controls and stats overlay hide after 4 seconds. Swipe
-  up from the bottom edge, or double-tap the black strip beside the video, to
-  show or hide them.
-- **Small and dependency-free app:** plain Kotlin and the Android framework, no
-  AndroidX and no third-party runtime libraries.
-
-## How it works
-
-```text
-LAPTOP (Python agent)                         PHONE (Kotlin app)
-capture -> H.264 encode --UDP video-----> H.264 decode -> SurfaceView
-touch / key / text  <--UDP input--------- input thread
-cursor echo         -->UDP cursor-------> stats
-```
-
-- Video, input and control share one UDP port and are each encrypted.
-- Incomplete frames are dropped, not queued. The phone asks for a new keyframe
-  when it sees a gap.
-- See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
-  [docs/PROTOCOL.md](docs/PROTOCOL.md) for details.
-
-## Requirements
-
-**Laptop (host):**
-
-- Windows 10 or 11
-- Python 3.11 or newer
-- A working H.264 encoder. FFmpeg's `libx264` is always available through the
-  `av` package. Hardware encoders (NVENC, Quick Sync, AMF) are used when they
-  are faster.
-
-**Phone (Android client):**
-
-- Android 9 (API 28) or newer
-- Same Wi-Fi network as the laptop, or a Tailscale network that reaches it
-
-## Quick start
-
-### 1. Set up the laptop
-
-Extract the repository, then run the setup script once:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/setup_windows.ps1
-```
-
-The script creates `.venv`, installs the Python packages, adds a firewall rule
-for UDP 47800, and adds a Startup shortcut that starts the host at login. Run
-it as Administrator if you want the firewall rule to be added.
-
-### 2. Install the phone app
-
-Download `app-release.apk` from the
-[latest release](https://github.com/gaurav09x/remote-control/releases/latest)
-and install it on the phone. To build the APK yourself, see
-[Building the Android app](#building-the-android-app).
-
-### 3. Connect
-
-1. Start the host on the laptop. The Startup shortcut does this at login, or
-   run it by hand:
-
-   ```powershell
-   cd agent
-   ..\.venv\Scripts\python.exe -m remotecontrol host --bind 0.0.0.0 --port 47800
-   ```
-
-   The host prints a line like this:
-
-   ```text
-   PAIRING {"code": "abcdefghijklmnopqrstuvwxyz", "host_id": "0123456789abcdef", "address": "192.168.1.20", "port": 47800, ...}
-   ```
-
-2. Open the app on the phone.
-3. Tap **Find laptop on this Wi-Fi** to fill in the address and port from the
-   host's beacon. When several laptops on the same network answer, the app
-   shows a list with each laptop name and host id, and you pick your own. If
-   you type or already saved a host id, the app uses only the matching laptop.
-   If the beacon is not heard, type the laptop address and port by hand (use
-   the laptop's LAN IP or its Tailscale IP).
-4. Enter the pairing code and host ID from the host output, then tap
-   **Connect**.
-
-The phone remembers the laptop after the first connection. The next launch
-fills the fields and connects automatically.
-
-## Using the host
-
-Show the saved pairing details:
-
-```powershell
-cd agent
-..\.venv\Scripts\python.exe -m remotecontrol pairing
-```
-
-Create a new pairing code (the host picks it up within a second, without a
-restart):
-
-```powershell
-..\.venv\Scripts\python.exe -m remotecontrol pairing --rotate
-```
-
-Useful host options (see `python -m remotecontrol host --help` for all of
-them):
-
-| Option | Default | Meaning |
+| Path | What it is | State |
 |---|---|---|
-| `--bind` | `127.0.0.1` | Address to listen on. Use `0.0.0.0` so other devices can connect. |
-| `--port` | `47800` | UDP port. |
-| `--fps` | `60` | Capture rate. |
-| `--capture` | `auto` | `dxgis` (Windows), `mss` (X11), `synthetic` (tests). |
-| `--injector` | `auto` | `win` (Windows), `x11`, `recording` (tests). |
-| `--encoder` | `auto` | `auto`, `libx264`, or a hardware encoder name. |
-| `--no-keep-awake` | off | Do not keep the laptop awake while the host runs. |
+| `agent/remotecontrol/` | Laptop agent + reference phone client in Python | Runs and tested in the sandbox |
+| `agent/tests/` | 47 automated tests (unit + loopback end-to-end) | All pass |
+| `agent/bench/` | Latency benchmark, two-process demo, network emulator demo | Ran; results in `docs/RESULTS.md` |
+| `agent/tools/netem_proxy.py` | UDP delay/jitter/loss emulator | Ran |
+| `android/` | Native Android app (Kotlin, no third-party libraries) | **Runs on the API 30 emulator**; not yet on a real phone |
+| `scripts/test_env.sh` | Builds Xvfb, Android emulator and X11 rigs in `/tmp` without root | Ran here; see `docs/TEST_ENV.md` |
+| `docs/` | Plan, research, protocol, decisions, tests, status, results, test environment | Current |
+| `docs/results/` | Raw benchmark JSON, demo output, decoded frame, Android emulator screenshot, netem report, test summary | Proof artifacts |
+| `artifacts/remotecontrol-debug.apk` | Built Android debug APK (2.5 MB) | Installed and run on the emulator |
 
-The host binds to `127.0.0.1` by default. Always pass `--bind 0.0.0.0` when
-the phone connects over the network. The included Startup shortcut does this.
-
-Pairing data, the instance lock file and the host log live in
-`%LOCALAPPDATA%\RemoteControl`.
-
-### Running outside your home network
-
-Install [Tailscale](https://tailscale.com/download) on the laptop and the
-phone, sign both in to the same network, and use the laptop's `100.x.y.z`
-address in the app.
-
-## Building the Android app
-
-The release APK is **not** committed to the repository.
-
-### With the Gradle wrapper (all platforms)
-
-Needs JDK 17 and an Android SDK with platform 35 and build-tools 35.0.0.
-
-```bash
-cd android
-ANDROID_HOME=/path/to/android-sdk ./gradlew assembleDebug     # debug APK
-ANDROID_HOME=/path/to/android-sdk ./gradlew assembleRelease   # signed release APK
-ANDROID_HOME=/path/to/android-sdk ./gradlew testDebugUnitTest # JVM unit tests
-```
-
-The APK is written to `app/build/outputs/apk/release/app-release.apk`.
-
-### Signed release build
-
-The build reads the signing details from environment variables. Nothing
-secret is stored in the repository.
-
-1. Create a keystore once (keep it private and keep a backup):
-
-   ```bash
-   keytool -genkeypair -v -keystore android/remotecontrol-release.jks \
-     -alias remotecontrol -keyalg RSA -keysize 2048 -validity 10000
-   ```
-
-2. Set `RC_STORE_PASSWORD`, `RC_KEY_PASSWORD`, `JAVA_HOME` and `ANDROID_HOME`.
-   `RC_KEYSTORE_PATH` and `RC_KEY_ALIAS` are optional and default to
-   `android/remotecontrol-release.jks` and `remotecontrol`.
-3. Run `scripts/build_android.ps1`, or `./gradlew assembleRelease` in
-   `android/`. The release build is minified with R8 and has unused resources
-   removed.
-
-### Automated builds (GitHub Actions)
-
-| Workflow | When | What it does |
-|---|---|---|
-| [CI](.github/workflows/ci.yml) | Every push to `main` and every pull request | Runs the Python tests, the Android unit tests and the debug build. |
-| [Release](.github/workflows/android-release.yml) | A `v*` tag, or by hand | Builds the signed release APK and attaches it to the GitHub release. |
-
-The release workflow needs three repository secrets:
-
-| Secret | Value |
-|---|---|
-| `KEYSTORE_BASE64` | `base64 -w0 android/remotecontrol-release.jks` |
-| `RC_STORE_PASSWORD` | Keystore password |
-| `RC_KEY_PASSWORD` | Key password |
-
-To publish a release, tag the commit and push the tag:
-
-```bash
-git tag v0.6.1
-git push origin v0.6.1
-```
-
-## Repository layout
-
-```text
-agent/                 Python host, client, relay and tests
-  remotecontrol/       protocol, crypto, capture, encoder, injector, pairing
-  tests/               pytest suite
-  bench/               latency and network emulator demos
-  tools/               protocol vector generator, network emulator proxy
-android/               Kotlin Android client
-  app/src/main/        app source and layouts
-  app/src/test/        JVM protocol parity tests
-scripts/               Windows setup, auto-start and build scripts
-docs/                  architecture, protocol and testing notes
-```
-
-## Testing
-
-```bash
-# Python (65 tests: unit, security and loopback end-to-end)
-cd agent
-..\.venv\Scripts\python.exe -m pytest        # Windows
-../.venv/bin/python -m pytest                # Linux and macOS
-
-# Android JVM unit tests (protocol parity with the Python agent)
-cd android
-./gradlew testDebugUnitTest
-```
-
-Each change to the wire protocol needs regenerated test vectors:
+## Quick start (laptop agent + reference client)
 
 ```bash
 cd agent
-..\.venv\Scripts\python.exe tools/gen_vectors.py
+python3 -m venv ../.venv && ../.venv/bin/pip install -r requirements.txt
+
+# Terminal 1: start the laptop agent. It prints a PAIRING line.
+../.venv/bin/python -m remotecontrol host --port 47800 --width 1280 --height 720 --fps 60
+
+# Terminal 2: connect the reference client with the code and host id from that line.
+../.venv/bin/python -m remotecontrol client --host 127.0.0.1 --port 47800 \
+    --code 123456 --host-id 0123456789abcdef --duration 6
 ```
 
-Details and limits: [docs/TESTING.md](docs/TESTING.md).
+Do not use the same 6-digit code in a real deployment; the agent generates a random one when `--code` is empty.
 
-## Security
+## Quick start (Android)
 
-- The host keeps one pairing token in `%LOCALAPPDATA%\RemoteControl\pairing.json`
-  (owner-only on Linux and macOS). Treat the token like a password. Rotate it
-  with `pairing --rotate` if it leaks.
-- A host started with `--bind 0.0.0.0` is reachable by every device that can
-  route to it. Run it only on networks you trust, or over Tailscale.
-- The Windows setup adds an inbound UDP 47800 firewall rule. Remove it if you
-  stop using the app.
-- Failed pairing attempts are rate-limited: 10 failures from one IP within 60
-  seconds block that IP for 60 seconds.
-- The phone app blocks screenshots (`FLAG_SECURE`), has Android backup and
-  cleartext traffic turned off, and stores pairing details with a key held in
-  the Android Keystore.
-- Known limits: no forward secrecy, no PAKE, and relay control messages are
-  unauthenticated (payloads stay end-to-end encrypted).
+Build: see [android/README.md](android/README.md). Install the APK, start the agent on the laptop, type the laptop address, port, code and host id, then connect. The app saves these details (encrypted with an Android Keystore key) and fills them in next time.
 
-Report a security issue privately as described in [SECURITY.md](SECURITY.md).
+## Saved pairing and auto-start (Windows)
+
+The host keeps its host id and pairing code in `%LOCALAPPDATA%\RemoteControl\pairing.json` and reuses them on every start. The pairing code is a long-lived secret now; see `docs/DECISIONS.md` D-018.
+
+```bash
+cd agent
+../.venv/Scripts/python.exe -m remotecontrol pairing           # show host id + code
+../.venv/Scripts/python.exe -m remotecontrol pairing --rotate  # new code; a running host picks it up in ~1 s
+```
+
+To start the host at Windows login without a window, put a shortcut to `scripts\host_hidden.vbs` in the Startup folder (`Win+R` -> `shell:startup`). The launcher runs `scripts\start_host.cmd`, which binds `0.0.0.0:47800` and appends output to `%LOCALAPPDATA%\RemoteControl\host.log`. Do not start a second host on the same port.
+
+## Checks
+
+```bash
+cd agent
+../.venv/bin/python -m pytest            # 47 tests
+../.venv/bin/python bench/latency_bench.py --width 1280 --height 720 --fps 60 --duration 6
+../.venv/bin/python bench/interprocess_demo.py --port 47810 --duration 4
+../.venv/bin/python bench/netem_demo.py --port 47840 --delay-ms 20 --jitter-ms 5 --loss 0.002
+
+# Android: 11 JVM tests + debug APK (needs JDK 17 and Android SDK 35)
+cd ../android && gradle assembleDebug testDebugUnitTest
+```
+
+The local test rigs (virtual X11 desktop, Android 11 emulator, UDP network emulator) are described in [docs/TEST_ENV.md](docs/TEST_ENV.md). `scripts/test_env.sh setup` recreates them in `/tmp`.
 
 ## Troubleshooting
 
-| Problem | Check |
-|---|---|
-| Phone cannot find the laptop | Both devices must be on the same Wi-Fi network and the access point must not block broadcast or multicast traffic. The beacon uses UDP 47821. |
-| Phone cannot connect | Start the host with `--bind 0.0.0.0`, allow UDP 47800 inbound in Windows Firewall, and check the address shown in the PAIRING line. |
-| "Pairing rejected" | The code does not match the host. Run `pairing` on the laptop, or `pairing --rotate` and enter the new code. |
-| Host exits at once | Another host is already running. The instance lock allows one host per user. |
-| Host does not start after login | Check `%LOCALAPPDATA%\RemoteControl\host.log`. Run `scripts/setup_windows.ps1` again to rebuild the Startup shortcut and the Python environment. |
-| No video, black screen | Use the High preset, check `%LOCALAPPDATA%\RemoteControl\host.log`, and make sure the phone is on 5 GHz Wi-Fi for best results. |
+**The phone cannot connect to the laptop.**
+Check that both devices are on the same network, or that both are signed in to the same Tailscale network. A phone on mobile data cannot reach a laptop on home Wi-Fi without a relay or Tailscale. Confirm the IP address the app uses is the laptop's current address (`ipconfig` on Windows).
 
-## Documentation
+**The screen stays black and no video arrives.**
+The Windows firewall may be blocking the UDP port. Allow inbound UDP on port `47800` for the Python process, or run the host once as Administrator to accept the firewall prompt. Check `%LOCALAPPDATA%\RemoteControl\host.log` for the bind line.
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Protocol](docs/PROTOCOL.md)
-- [Testing](docs/TESTING.md)
-- [Changelog](CHANGELOG.md)
+**Pairing fails with a wrong code or host id.**
+Run `python -m remotecontrol pairing` on the laptop to print the current host id and code. If the code was rotated, reconnect with the new code; a running host picks up a rotated code in about one second.
 
-## Contributing
+**The host exits with `address already in use`.**
+Another host is already running on port `47800`. Stop it first (`Get-Process python | Stop-Process` on Windows), then start one host only.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+**Video is slow or stutters.**
+Reduce the frame size or rate (`--width`, `--height`, `--fps`), and check for a weak Wi-Fi link. On a busy network, the UDP relay adds latency; see `docs/RESULTS.md` for measured numbers on a clean link.
 
-## License
+## Known limits (read this before trusting it)
 
-MIT. See [LICENSE](LICENSE).
+- The Python agent uses **software** H.264 (libx264) because the build sandbox has no GPU and no Windows. The Windows DXGI capture and SendInput code is written but **not run**. Hardware encoding (NVENC/Quick Sync/AMF) is the next step for the real product.
+- The Android APK runs on an **Android 11 emulator with a software decoder** (640x360 at 15 fps). It was **not run on a real phone**. Vendor low-latency decode, touch feel and Android 14/15 foreground-service rules are unverified.
+- The pairing code is a 128-bit random token by default (PBKDF2-SHA256, 600k rounds). Still missing before release: forward secrecy, a PAKE or QR pairing, token rotation while the host runs, and authentication for relay control messages. See `docs/DECISIONS.md` D-004 and D-015.
+- The relay does rendezvous and forwarding; NAT hole punching is designed but not implemented yet.
