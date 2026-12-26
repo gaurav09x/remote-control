@@ -156,6 +156,46 @@ These keys are domain separated from `key_c2h` / `key_h2c`, so a wake packet can
 
 Python reference: `WakeChannel`, `pack_wake`, `unpack_wake`, `pack_wake_ack`, `unpack_wake_ack` in `agent/remotecontrol/protocol.py`; `derive_wake_key` and `WakeCipher` in `agent/remotecontrol/crypto.py`.
 
+### LAN beacon (UDP 47821, plaintext, LAN only)
+
+The host broadcasts one small ASCII line so the phone can find laptops on the
+same network. The beacon is **not encrypted** and **not authenticated**: every
+device on the LAN can read it. It carries no secret. The pairing code is never
+in the beacon.
+
+```text
+RC1 <host_id> <port> <hostname> <mac> <helper_port>
+```
+
+- Broadcast to `255.255.255.255:47821` every 2 s while the host runs
+  (`--no-lan-beacon` turns it off).
+- `host_id`: 16 lowercase hex characters (8 bytes), same as in the pairing
+  line. The phone matches beacons by this value.
+- `port`: the host's UDP port (default `47800`), the real bound port.
+- `hostname`: the laptop name, one token: printable ASCII, no spaces (a space
+  becomes `_`), at most 32 characters. Optional in older beacons.
+- `mac`: 12 lowercase hex characters, no separators (for example
+  `aabbccddeeff`). It is the LAN adapter's MAC address, used only for the
+  Wake-on-LAN magic packet fallback. `000000000000` means the host could not
+  detect a MAC; treat it as "no MAC".
+- `helper_port`: the wake helper's UDP port (default `47822`), or `0` when
+  the helper is off. The host reads the saved value from `pairing.json`;
+  `pairing --helper-port` changes it, and `host --helper-port` overrides it.
+
+Older hosts sent 3 fields (`RC1 <host_id> <port>`) or 4 fields (with
+`<hostname>`). A reader must accept all of them and treat the missing
+`hostname`, `mac` and `helper_port` as empty: missing `mac` and `helper_port`
+mean zero, "no MAC" and "helper off". New readers also accept a 5-field line
+(`helper_port` missing = 0) and ignore fields after the sixth.
+
+The MAC and helper port are LAN data only. They are never part of the wake
+packets (`T_WAKE` / `T_WAKE_ACK`) and are not needed over Tailscale. They are
+The MAC is detected on each run and is never saved to `pairing.json`. The
+helper port is saved there as `helper_port` (default `47822`, `0` = helper
+off).
+Python reference: `build_beacon`, `parse_beacon`, `detect_mac` in
+`agent/remotecontrol/beacon.py`.
+
 ### Relay messages (JSON over UDP, default port 47801)
 
 | Message | Direction | Meaning |

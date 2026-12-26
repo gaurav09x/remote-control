@@ -15,6 +15,7 @@ import sys
 import time
 
 from .client import PhoneClient
+from .protocol import WAKE_HELPER_PORT
 from .host import Host, HostConfig
 from .inputs import InputEvent
 from .pairing import (
@@ -22,6 +23,7 @@ from .pairing import (
     default_pairing_path,
     load_or_create_pairing,
     rotate_code,
+    set_helper_port,
     sync_pairing,
 )
 from .relay import RelayServer
@@ -81,6 +83,7 @@ def cmd_host(args) -> int:
         stop_on_close=bool(args.code),
         idle_timeout=0.0 if args.code else 8.0,
         lan_beacon=bool(getattr(args, "lan_beacon", True)),
+        helper_port=getattr(args, "helper_port", None),
     )
     host = Host(cfg)
     info = host.pairing_info()
@@ -148,11 +151,26 @@ def cmd_client(args) -> int:
 
 
 def cmd_pairing(args) -> int:
-    if args.rotate:
+    from .beacon import detect_mac
+
+    wanted_port = getattr(args, "helper_port", None)
+    if wanted_port is not None and not 0 <= wanted_port <= 65535:
+        print("[pairing] --helper-port must be 0..65535 (0 = helper off)", flush=True)
+        return 2
+    if wanted_port is not None:
+        info = set_helper_port(wanted_port)
+        note = "helper off" if wanted_port == 0 else f"helper port {wanted_port}"
+        print(f"[pairing] saved: {note}", flush=True)
+    elif args.rotate:
         info = rotate_code()
         print("[pairing] new code saved; a running host switches to it within a second")
     else:
         info = load_or_create_pairing()
+    # MAC and helper port are LAN data for Wake-on-LAN, shown here for manual
+    # entry in the phone. The MAC is link-layer data only: it is not in the
+    # wake packets and is not needed over Tailscale.
+    info = dict(info)
+    info["mac"] = detect_mac()
     print("PAIRING", json.dumps(info), flush=True)
     print(f"[pairing] file: {default_pairing_path()}", flush=True)
     return 0
@@ -232,11 +250,13 @@ def build_parser() -> argparse.ArgumentParser:
     h.add_argument("--no-keep-awake", action="store_true", help="do not block laptop sleep")
     h.add_argument("--lan-beacon", dest="lan_beacon", action="store_true", default=True, help="broadcast a LAN beacon so the phone can find this laptop")
     h.add_argument("--no-lan-beacon", dest="lan_beacon", action="store_false", help="disable the LAN beacon")
+    h.add_argument("--helper-port", type=int, default=None, help="wake helper port for the LAN beacon; 0 = helper off (default: the saved value, 47822)")
     h.add_argument("--duration", type=float, default=0.0, help="seconds; 0 = run until stopped")
     h.set_defaults(func=cmd_host)
 
     pr = sub.add_parser("pairing", help="show the saved host id and code; --rotate makes a new code")
     pr.add_argument("--rotate", action="store_true", help="replace the pairing code and keep the host id")
+    pr.add_argument("--helper-port", type=int, default=None, help="save the wake helper port shown to the phone; 0 = helper off (default 47822)")
     pr.set_defaults(func=cmd_pairing)
 
     c = sub.add_parser("client", help="run the phone-side reference client")

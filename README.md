@@ -87,8 +87,16 @@ and install it on the phone. To build the APK yourself, see
    The host prints a line like this:
 
    ```text
-   PAIRING {"code": "abcdefghijklmnopqrstuvwxyz", "host_id": "0123456789abcdef", "address": "192.168.1.20", "port": 47800, ...}
+   PAIRING {"code": "abcdefghijklmnopqrstuvwxyz", "host_id": "0123456789abcdef", "address": "192.168.1.20:47800", "screen": "1280x720@60", "encoder": "libx264", "mac": "aabbccddeeff", "helper_port": 47822}
    ```
+
+   `mac` is the laptop adapter's MAC address (12 lowercase hex) and
+   `helper_port` is the wake helper port (`0` = helper off). These two are LAN
+   data for Wake-on-LAN: the phone uses the MAC only for a LAN magic packet,
+   and neither value is sent in a wake request or needed over Tailscale. The
+   same two fields are at the end of the LAN beacon:
+   `RC1 <host_id> <port> <hostname> <mac> <helper_port>`. Older apps ignore
+   them.
 
 2. Open the app on the phone.
 3. Tap **Find laptop on this Wi-Fi** to fill in the address and port from the
@@ -119,6 +127,15 @@ restart):
 ..\.venv\Scripts\python.exe -m remotecontrol pairing --rotate
 ```
 
+`pairing` also prints `mac` and `helper_port`, for typing into the phone by
+hand when the beacon cannot be heard. Tell the host and the beacon that the
+wake helper is off (the helper port is then `0`), or set another helper port:
+
+```powershell
+..\.venv\Scripts\python.exe -m remotecontrol pairing --helper-port 0
+..\.venv\Scripts\python.exe -m remotecontrol pairing --helper-port 47822
+```
+
 Useful host options (see `python -m remotecontrol host --help` for all of
 them):
 
@@ -131,6 +148,8 @@ them):
 | `--injector` | `auto` | `win` (Windows), `x11`, `recording` (tests). |
 | `--encoder` | `auto` | `auto`, `libx264`, or a hardware encoder name. |
 | `--no-keep-awake` | off | Do not keep the laptop awake while the host runs. |
+| `--helper-port` | saved value, `47822` | Wake helper port put in the LAN beacon; `0` = helper off. |
+| `--no-lan-beacon` | off | Do not broadcast the LAN beacon (UDP 47821). |
 
 The host binds to `127.0.0.1` by default. Always pass `--bind 0.0.0.0` when
 the phone connects over the network. The included Startup shortcut does this.
@@ -262,7 +281,9 @@ Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 
 | Problem | Check |
 |---|---|
-| Phone cannot find the laptop | Both devices must be on the same Wi-Fi network and the access point must not block broadcast or multicast traffic. The beacon uses UDP 47821. |
+| Phone cannot find the laptop | Both devices must be on the same Wi-Fi network and the access point must not block broadcast or multicast traffic. The beacon uses UDP 47821. Older apps ignore the `mac` and `helper_port` fields at the end of the beacon. |
+| `mac` is empty or `000000000000` | The host could not detect the adapter MAC. The beacon still works; only the Wake-on-LAN magic packet needs the MAC. Run `pairing` on the laptop to see it. |
+| Wake cannot reach the helper | Check `helper_port` in the `pairing` output. `0` means the helper is off: run `pairing --helper-port 47822` to turn it back on. |
 | Phone cannot connect | Start the host with `--bind 0.0.0.0`, allow UDP 47800 inbound in Windows Firewall, and check the address shown in the PAIRING line. |
 | "Pairing rejected" | The code does not match the host. Run `pairing` on the laptop, or `pairing --rotate` and enter the new code. |
 | Host exits at once | Another host is already running. The instance lock allows one host per user. |

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.0 (in progress)
+
+Wake-on-LAN, work item 3 of [docs/WAKE_PLAN.md](docs/WAKE_PLAN.md).
+
+### Host
+
+- **LAN beacon with MAC and helper port:** the beacon is now
+  `RC1 <host_id> <port> <hostname> <mac> <helper_port>`. `mac` is 12 lowercase
+  hex characters (the LAN adapter MAC, `000000000000` if unknown).
+  `helper_port` is the wake helper port, default `47822`, or `0` when the
+  helper is off. The host reads the helper port from `pairing.json`.
+  `host --helper-port N` overrides it, `pairing --helper-port N` saves it
+  (`0` = helper off), and a running host picks up the saved value within a
+  second. Older clients read the first fields and ignore the new ones.
+- **`pairing` prints `mac` and `helper_port`:** shown in the `PAIRING` line and
+  in `pairing` output for manual entry in the phone. The MAC is detected on
+  each run (Windows: the adapter of the default-route IP; Linux: `/sys/class/net`;
+  fallback `uuid.getnode()` when it is not a random value) and is never saved.
+  The MAC is LAN data only: it is not in wake packets and not needed over
+  Tailscale.
+- **Beacon helpers:** `build_beacon`, `parse_beacon`, `detect_mac` in
+  `agent/remotecontrol/beacon.py`. `parse_beacon` accepts 3-, 4-, 5- and
+  6-field beacons.
+
 ## 0.6.1 — 2026-12-25
 
 Fixes for a fresh Windows install and for shared networks.
