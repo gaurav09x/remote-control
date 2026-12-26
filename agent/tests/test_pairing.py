@@ -119,3 +119,21 @@ def test_explicit_code_ignores_pairing_file(tmp_path):
         assert not p.exists()
     finally:
         h.stop()
+
+
+def test_helper_port_is_saved_and_kept_on_rotate(tmp_path):
+    import pytest
+
+    from remotecontrol.pairing import set_helper_port
+
+    p = tmp_path / "pairing.json"
+    first = load_or_create_pairing(p)
+    assert first["helper_port"] == 47822
+    second = set_helper_port(47900, p)
+    assert second["helper_port"] == 47900
+    assert read_pairing(p)["helper_port"] == 47900
+    third = rotate_code(p)
+    assert third["helper_port"] == 47900 and third["code"] != second["code"]
+    with pytest.raises(ValueError):
+        set_helper_port(70000, p)
+    assert read_pairing(p)["helper_port"] == 47900

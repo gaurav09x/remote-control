@@ -12,6 +12,10 @@ who reads it can pair with the host.
 Rotation: `python -m remotecontrol pairing --rotate` writes a new code and
 keeps the host id. A running host reloads the file within about one second,
 closes the current session, and accepts only the new code from then on.
+
+The file also stores the wake helper port (`helper_port`): 47822 by default,
+0 when the helper is off. `pairing --helper-port N` changes it; a running
+host and helper pick up the change within about one second.
 """
 from __future__ import annotations
 
@@ -23,6 +27,7 @@ from pathlib import Path
 from typing import Optional
 
 from .crypto import generate_pairing_code, new_host_id
+from .protocol import WAKE_HELPER_PORT
 
 FILENAME = "pairing.json"
 
@@ -38,7 +43,20 @@ def default_pairing_path() -> Path:
     return Path(base) / "remotecontrol" / FILENAME
 
 
-def _validate(host_id: str, code: str) -> dict:
+def _valid_helper_port(value) -> Optional[int]:
+    """A saved helper port: 0 (helper off) or 1..65535. None if invalid."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        port = int(value)
+    except (TypeError, ValueError):
+        return None
+    if 0 <= port <= 65535:
+        return port
+    return None
+
+
+def _validate(host_id: str, code: str, helper_port=None) -> dict:
     host_id = host_id.strip().lower()
     code = code.strip()
     try:
@@ -49,7 +67,10 @@ def _validate(host_id: str, code: str) -> dict:
         raise ValueError("host_id must be 8 bytes (16 hex characters)")
     if not 6 <= len(code) <= 64:
         raise ValueError("code must be 6 to 64 characters")
-    return {"host_id": host_id, "code": code}
+    port = _valid_helper_port(helper_port)
+    if port is None:
+        port = WAKE_HELPER_PORT
+    return {"host_id": host_id, "code": code, "helper_port": port}
 
 
 def read_pairing(path: Optional[Path] = None) -> Optional[dict]:
@@ -57,14 +78,28 @@ def read_pairing(path: Optional[Path] = None) -> Optional[dict]:
     p = Path(path) if path is not None else default_pairing_path()
     try:
         data = json.loads(p.read_text("utf-8"))
-        return _validate(str(data.get("host_id", "")), str(data.get("code", "")))
+        return _validate(
+            str(data.get("host_id", "")),
+            str(data.get("code", "")),
+            data.get("helper_port"),
+        )
     except (OSError, ValueError):
         return None
 
 
-def save_pairing(host_id: str, code: str, path: Optional[Path] = None) -> dict:
-    info = _validate(host_id, code)
+def save_pairing(
+    host_id: str,
+    code: str,
+    path: Optional[Path] = None,
+    helper_port: Optional[int] = None,
+) -> dict:
     p = Path(path) if path is not None else default_pairing_path()
+    port = _valid_helper_port(helper_port)
+    if port is None:
+        # Keep the saved helper setting (0 = helper off) when not given.
+        old = read_pairing(p)
+        port = old["helper_port"] if old else WAKE_HELPER_PORT
+    info = _validate(host_id, code, port)
     p.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps({"version": 1, **info}, indent=2) + "\n"
     tmp = p.with_name(p.name + ".tmp")
@@ -100,6 +135,15 @@ def rotate_code(path: Optional[Path] = None) -> dict:
     return save_pairing(host_id, generate_pairing_code(), p)
 
 
+def set_helper_port(port: int, path: Optional[Path] = None) -> dict:
+    """Save the wake helper port announced to the phone; 0 = helper off."""
+    p = Path(path) if path is not None else default_pairing_path()
+    if _valid_helper_port(port) is None:
+        raise ValueError("helper_port must be 0..65535")
+    info = load_or_create_pairing(p)
+    return save_pairing(info["host_id"], info["code"], p, helper_port=int(port))
+
+
 def acquire_instance_lock(path: Optional[Path] = None):
     """Hold an exclusive lock so only one host runs on this pairing file.
 
@@ -127,8 +171,11 @@ def acquire_instance_lock(path: Optional[Path] = None):
 
 
 def sync_pairing(host, path: Optional[Path] = None) -> bool:
-    """Apply a rotated code from the file to a running host. True if changed."""
+    """Apply a rotated code or a changed helper port from the file to a
+    running host. True if anything changed."""
     info = read_pairing(path)
     if info is None or info["host_id"] != host.host_id.hex():
         return False
-    return host.apply_code(info["code"])
+    changed = host.apply_code(info["code"])
+    changed = host.apply_helper_port(info["helper_port"]) or changed
+    return changed

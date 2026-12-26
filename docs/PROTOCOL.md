@@ -192,6 +192,12 @@ The MAC is LAN data only: it is not sent in wake packets and is not needed
 over Tailscale. Python reference: `format_beacon` and `parse_beacon` in
 `agent/remotecontrol/beacon.py`.
 
+The host reads the saved `helper_port` from `pairing.json` (default 47822);
+`pairing --helper-port N` changes it, and a running host rebuilds the beacon
+with the new value within about one second. A running helper started without
+`--port` also follows the saved value without a restart. `host --helper-port N`
+overrides the saved value for that run.
+
 ## Compatibility checklist (Python <-> Kotlin)
 
 | Item | Python | Kotlin |

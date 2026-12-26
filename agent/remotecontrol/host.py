@@ -96,27 +96,42 @@ class HostConfig:
     # LAN MAC address shown in the beacon and `pairing` output. None detects
     # the laptop MAC. It is LAN data only and never goes to the helper.
     mac: Optional[str] = None
-    # Wake helper port in the beacon. 0 means the helper is off.
-    helper_port: int = WAKE_HELPER_PORT
+    # Wake helper port in the beacon. 0 means the helper is off. None uses
+    # the saved helper_port (default 47822) and follows changes without a
+    # restart; an explicit value stays fixed for this run.
+    helper_port: Optional[int] = None
 
 
 class Host:
     def __init__(self, cfg: Optional[HostConfig] = None):
         self.cfg = cfg or HostConfig()
         warnings.simplefilter("ignore")
+        saved_info = None
         if self.cfg.code:
             # Explicit code (tests, benchmarks). Never touches the saved file.
             self.host_id = self.cfg.host_id or new_host_id()
             self.code = self.cfg.code
         elif self.cfg.pairing_path:
-            info = load_or_create_pairing(self.cfg.pairing_path)
-            self.host_id = bytes.fromhex(info["host_id"])
-            self.code = info["code"]
+            saved_info = load_or_create_pairing(self.cfg.pairing_path)
+            self.host_id = bytes.fromhex(saved_info["host_id"])
+            self.code = saved_info["code"]
         else:
             # In-memory pairing only (unit tests).
             self.host_id = self.cfg.host_id or new_host_id()
             self.code = generate_pairing_code()
         self.master = derive_master_key(self.code, self.host_id)
+
+        # helper_port None = use the saved helper_port and follow changes.
+        self._helper_port_saved = self.cfg.helper_port is None
+        if self.cfg.helper_port is None:
+            self.helper_port = (
+                saved_info["helper_port"] if saved_info else WAKE_HELPER_PORT
+            )
+        else:
+            port = int(self.cfg.helper_port)
+            if not 0 <= port <= 65535:
+                raise ValueError("helper_port must be 0..65535")
+            self.helper_port = port
 
         # Basic online guessing defence: after repeated failed HELLO opens from
         # one address, ignore it for a while. Offline guessing is stopped by
@@ -210,6 +225,18 @@ class Host:
         for t in self._threads:
             t.start()
 
+    def beacon_message(self) -> bytes:
+        """Build the current beacon line from the live config."""
+        # Hostname helps the phone tell laptops apart on a shared network.
+        name = "".join(
+            ch if 33 <= ord(ch) <= 126 and ch != " " else "_"
+            for ch in socket.gethostname()
+        )[:32] or "windows"
+        mac = (self.cfg.mac or lan_mac()).lower()
+        return format_beacon(
+            self.host_id.hex(), self.cfg.port, name, mac, self.helper_port
+        )
+
     def _advertise_loop(self) -> None:
         import socket as _s
         beacon_sock = _s.socket(_s.AF_INET, _s.SOCK_DGRAM)
@@ -217,18 +244,12 @@ class Host:
             beacon_sock.setsockopt(_s.SOL_SOCKET, _s.SO_BROADCAST, 1)
         except OSError:
             pass
-        # Hostname helps the phone tell laptops apart on a shared network.
-        name = "".join(
-            ch if 33 <= ord(ch) <= 126 and ch != " " else "_"
-            for ch in socket.gethostname()
-        )[:32] or "windows"
-        msg = format_beacon(
-            self.host_id.hex(), self.cfg.port, name, self.cfg.mac, self.cfg.helper_port
-        )
         while not self._stop.is_set():
+            # Rebuild each round so a changed saved helper_port goes out
+            # within one beacon interval, without a restart.
             try:
-                beacon_sock.sendto(msg, ("255.255.255.255", BEACON_PORT))
-            except OSError:
+                beacon_sock.sendto(self.beacon_message(), ("255.255.255.255", BEACON_PORT))
+            except (OSError, ValueError):
                 pass
             self._stop.wait(2.0)
         try:
@@ -257,7 +278,7 @@ class Host:
             "screen": f"{self.width}x{self.height}@{self.cfg.fps}",
             "encoder": self.encoder.name,
             "mac": (self.cfg.mac or lan_mac()).lower(),
-            "helper_port": self.cfg.helper_port,
+            "helper_port": self.helper_port,
         }
 
     def _close_session(self) -> None:
@@ -279,6 +300,22 @@ class Host:
         self._close_session()
         if self.cfg.verbose:
             print("[host] pairing code changed; old sessions closed", flush=True)
+        return True
+
+    def apply_helper_port(self, port: int) -> bool:
+        """Follow a changed saved helper_port in the beacon. True if changed.
+
+        Only for a host started without an explicit --helper-port: an
+        explicit value stays fixed.
+        """
+        if not self._helper_port_saved:
+            return False
+        port = int(port)
+        if not 0 <= port <= 65535 or port == self.helper_port:
+            return False
+        self.helper_port = port
+        if self.cfg.verbose:
+            print(f"[host] helper port in the beacon changed to {port}", flush=True)
         return True
 
     # -- networking --------------------------------------------------------
