@@ -180,16 +180,16 @@ def cmd_helper(args) -> int:
     from .wake import WakeHelper
 
     pairing_path = default_pairing_path()
-    if args.port is not None:
-        port = args.port
-        if not 1 <= port <= 65535:
-            print("[helper] --port must be 1..65535", flush=True)
-            return 2
-    else:
+    port = args.port
+    if port is not None and not 1 <= port <= 65535:
+        print("[helper] --port must be 1..65535", flush=True)
+        return 2
+    if port is None:
         # Use the same helper port the host puts in the LAN beacon, so
-        # `pairing --helper-port N` moves the helper too.
-        port = load_or_create_pairing(pairing_path)["helper_port"]
-        if port == 0:
+        # `pairing --helper-port N` moves the helper too. Passing port=None
+        # lets the helper follow later changes without a restart.
+        saved_port = load_or_create_pairing(pairing_path)["helper_port"]
+        if saved_port == 0:
             print("[helper] helper is off (helper_port 0 in pairing.json); not starting", flush=True)
             print("[helper] turn it on with: python -m remotecontrol pairing --helper-port 47822", flush=True)
             return 2

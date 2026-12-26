@@ -387,6 +387,106 @@ def test_helper_over_loopback_udp():
             rig.helper.stop()
 
 
+def _free_udp_port() -> int:
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+    finally:
+        s.close()
+
+
+def test_running_helper_follows_saved_helper_port_change(tmp_path):
+    """pairing --helper-port N moves a running helper to N, no restart."""
+    import time as _time
+
+    from remotecontrol.pairing import set_helper_port
+
+    p = tmp_path / "pairing.json"
+    start_port = _free_udp_port()
+    new_port = _free_udp_port()
+    assert start_port != new_port
+    save_pairing(HOST_ID, CODE, p, helper_port=start_port)
+    running = []
+    helper = WakeHelper(
+        bind="127.0.0.1",
+        port=None,  # the saved helper_port, followed on change
+        pairing_path=str(p),
+        is_host_running=lambda: bool(running),
+        launcher=lambda: running.append(1) or 4242,
+        verbose=False,
+    )
+    assert helper.address[1] == start_port
+    helper.start()
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        master = derive_master_key(CODE, bytes.fromhex(HOST_ID))
+
+        def wake(port):
+            nonce = os.urandom(16)
+            chan = WakeChannel(master, SESSION, DIR_C2H)
+            sock.settimeout(2.0)
+            sock.sendto(
+                chan.seal(T_WAKE, pack_wake(_time.time_ns(), nonce)),
+                ("127.0.0.1", port),
+            )
+            reply, _ = sock.recvfrom(65535)
+            pkt, payload = WakeChannel(master, SESSION, DIR_H2C).open(reply)
+            assert pkt.type == T_WAKE_ACK
+            return unpack_wake_ack(payload)
+
+        # Still on the old port before the change.
+        assert wake(start_port)[1] == WAKE_STATE_STARTED
+
+        # pairing --helper-port N while the helper is running.
+        set_helper_port(new_port, p)
+        deadline = _time.monotonic() + 2.0
+        while helper.address[1] != new_port and _time.monotonic() < deadline:
+            _time.sleep(0.02)
+        assert helper.address[1] == new_port
+
+        # The new port answers.
+        ack_nonce, state = wake(new_port)
+        assert state in (WAKE_STATE_STARTED, WAKE_STATE_RUNNING)
+        # The old port is closed: nothing answers there. Windows reports
+        # the closed port as ConnectionResetError (ICMP port unreachable).
+        chan = WakeChannel(master, SESSION, DIR_C2H)
+        sock.settimeout(0.3)
+        sock.sendto(
+            chan.seal(T_WAKE, pack_wake(_time.time_ns(), os.urandom(16))),
+            ("127.0.0.1", start_port),
+        )
+        with pytest.raises((socket.timeout, ConnectionResetError)):
+            sock.recvfrom(65535)
+
+        # Saved 0 (helper off) and same saved port keep the current socket.
+        set_helper_port(0, p)
+        helper.reload_pairing()
+        assert helper.follow_helper_port(0) is False
+        assert helper.address[1] == new_port
+    finally:
+        sock.close()
+        helper.stop()
+
+
+def test_explicit_port_helper_ignores_saved_helper_port_change(tmp_path):
+    from remotecontrol.pairing import set_helper_port
+
+    p = tmp_path / "pairing.json"
+    port = _free_udp_port()
+    save_pairing(HOST_ID, CODE, p, helper_port=port)
+    helper = WakeHelper(bind="127.0.0.1", port=port, pairing_path=str(p), verbose=False)
+    try:
+        assert helper.address[1] == port
+        assert helper.follow_helper_port(_free_udp_port()) is False
+        assert helper.address[1] == port
+        set_helper_port(0, p)
+        assert helper.reload_pairing() is False
+        assert helper.address[1] == port
+    finally:
+        helper.stop()
+
+
 def test_host_lock_detects_running_host(tmp_path):
     from remotecontrol.pairing import acquire_instance_lock
     from remotecontrol.wake import HostLock
@@ -424,7 +524,8 @@ def _run_helper_cli(monkeypatch):
     class FakeHelper:
         def __init__(self, bind, port, pairing_path):
             seen.update(bind=bind, port=port)
-            self.address = ("0.0.0.0", port)
+            # port=None means "saved helper_port, follow changes".
+            self.address = ("0.0.0.0", port or 47900)
             self.host_id = bytes.fromhex(HOST_ID)
             self.acks_sent = self.dropped = self.hosts_started = 0
 
@@ -452,7 +553,8 @@ def test_helper_cli_uses_saved_helper_port(tmp_path, monkeypatch, capsys):
     set_helper_port(47900, p)
     args = cli.build_parser().parse_args(["helper"])
     assert cli.cmd_helper(args) == 0
-    assert seen["port"] == 47900 and seen["started"] and seen["stopped"]
+    assert seen["port"] is None  # follow the saved port
+    assert seen["started"] and seen["stopped"]
     assert "listening on 0.0.0.0:47900" in capsys.readouterr().out
 
 

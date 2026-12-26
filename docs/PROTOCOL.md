@@ -181,6 +181,8 @@ RC1 <host_id> <port> <hostname> <mac> <helper_port>
 - `helper_port`: the wake helper's UDP port (default `47822`), or `0` when
   the helper is off. The host reads the saved value from `pairing.json`;
   `pairing --helper-port` changes it, and `host --helper-port` overrides it.
+  A running helper started without `--port` also reads the saved value and
+  moves to the new port within a second. Saved `0` keeps its current socket.
 
 Older hosts sent 3 fields (`RC1 <host_id> <port>`) or 4 fields (with
 `<hostname>`). A reader must accept all of them and treat the missing

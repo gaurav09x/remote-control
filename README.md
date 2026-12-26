@@ -139,12 +139,17 @@ wake helper is off (the helper port is then `0`), or set another helper port:
 ```
 
 Run the wake helper so a stopped host can be woken. It listens on the saved
-`helper_port` (`pairing --helper-port N` moves it too; `0` means helper off):
+`helper_port`:
 
 ```powershell
 cd agent
 ..\.venv\Scripts\python.exe -m remotecontrol helper
 ```
+
+A running helper follows the saved port. `pairing --helper-port N` moves it to
+port `N` within a second, with no restart. With saved `0` (helper off) it keeps
+the current socket. `helper --port N` fixes the port for that run and ignores
+later saved changes. The helper starts only if the saved port is not `0`.
 
 Useful host options (see `python -m remotecontrol host --help` for all of
 them):
@@ -293,7 +298,7 @@ Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 |---|---|
 | Phone cannot find the laptop | Both devices must be on the same Wi-Fi network and the access point must not block broadcast or multicast traffic. The beacon uses UDP 47821. Older apps ignore the `mac` and `helper_port` fields at the end of the beacon. |
 | `mac` is empty or `000000000000` | The host could not detect the adapter MAC. The beacon still works; only the Wake-on-LAN magic packet needs the MAC. Run `pairing` on the laptop to see it. |
-| Wake cannot reach the helper | Check `helper_port` in the `pairing` output. `0` means the helper is off: run `pairing --helper-port 47822` to turn it back on. |
+| Wake cannot reach the helper | Check `helper_port` in the `pairing` output. `0` means the helper is off: run `pairing --helper-port 47822` to turn it back on. A running helper moves to the new port within a second; if it was started with `helper --port N`, restart it to use another port. |
 | Phone cannot connect | Start the host with `--bind 0.0.0.0`, allow UDP 47800 inbound in Windows Firewall, and check the address shown in the PAIRING line. |
 | "Pairing rejected" | The code does not match the host. Run `pairing` on the laptop, or `pairing --rotate` and enter the new code. |
 | Host exits at once | Another host is already running. The instance lock allows one host per user. |
