@@ -1,0 +1,343 @@
+"""Wake helper tests: auth, nonce cache, timestamp window, rate limit, host start."""
+from __future__ import annotations
+
+import os
+import socket
+
+import pytest
+
+from remotecontrol.crypto import DIR_C2H, DIR_H2C, derive_master_key
+from remotecontrol.pairing import save_pairing, rotate_code
+from remotecontrol.protocol import (
+    T_WAKE,
+    T_WAKE_ACK,
+    WAKE_STATE_RUNNING,
+    WAKE_STATE_STARTED,
+    WakeChannel,
+    pack_wake,
+    unpack_wake_ack,
+)
+from remotecontrol.wake import (
+    WAKE_NONCE_MAX,
+    WAKE_TIME_WINDOW_NS,
+    WakeHelper,
+)
+
+HOST_ID = "0011223344556677"
+CODE = "a" * 26
+SESSION = 0x11223344
+NOW_NS = 1_797_000_000_000_000_000
+ADDR = ("127.0.0.1", 50000)
+
+
+class FakeClock:
+    def __init__(self):
+        self.mono = 1000.0
+        self.unix_ns = NOW_NS
+
+    def monotonic(self) -> float:
+        return self.mono
+
+    def time_ns(self) -> int:
+        return self.unix_ns
+
+
+class Rig:
+    """Helper with fake clocks, fake host lock and fake launcher."""
+
+    def __init__(self, tmp_path, host_running=False, code=CODE):
+        p = tmp_path / "pairing.json"
+        save_pairing(HOST_ID, code, p)
+        self.clock = FakeClock()
+        self.running = host_running
+        self.launched = 0
+        self.helper = WakeHelper(
+            bind="127.0.0.1",
+            port=0,
+            pairing_path=str(p),
+            is_host_running=lambda: self.running,
+            launcher=self._launch,
+            clock=self.clock.time_ns,
+            monotonic=self.clock.monotonic,
+            verbose=False,
+        )
+        self.pairing_path = p
+        self._channels = {}
+
+    def _launch(self) -> int:
+        self.launched += 1
+        self.running = True
+        return 4242
+
+    def phone(self, code=CODE, session=SESSION) -> WakeChannel:
+        key = (code, session)
+        chan = self._channels.get(key)
+        if chan is None:
+            master = derive_master_key(code, bytes.fromhex(HOST_ID))
+            chan = WakeChannel(master, session, DIR_C2H)
+            self._channels[key] = chan
+        return chan
+
+    def request(self, nonce=None, unix_time_ns=None, code=CODE, session=SESSION):
+        nonce = nonce or os.urandom(16)
+        unix_time_ns = self.clock.unix_ns if unix_time_ns is None else unix_time_ns
+        chan = self.phone(code, session)
+        return chan, chan.seal(T_WAKE, pack_wake(unix_time_ns, nonce)), nonce
+
+    def open_ack(self, data: bytes, code=CODE, session=SESSION):
+        master = derive_master_key(code, bytes.fromhex(HOST_ID))
+        pkt, payload = WakeChannel(master, session, DIR_H2C).open(data)
+        assert pkt.type == T_WAKE_ACK
+        return unpack_wake_ack(payload)
+
+
+def test_valid_wake_starts_stopped_host_and_acks():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d))
+        _, dgram, nonce = rig.request()
+        reply = rig.helper.handle_datagram(dgram, ADDR)
+        assert reply is not None
+        assert rig.open_ack(reply) == (nonce, WAKE_STATE_STARTED)
+        assert rig.launched == 1
+        assert rig.helper.acks_sent == 1
+        assert rig.helper.dropped == 0
+
+
+def test_host_already_running_acks_running_and_does_not_launch():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d), host_running=True)
+        _, dgram, nonce = rig.request()
+        reply = rig.helper.handle_datagram(dgram, ADDR)
+        assert rig.open_ack(reply) == (nonce, WAKE_STATE_RUNNING)
+        assert rig.launched == 0
+
+
+def test_wrong_code_is_dropped_without_reply():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d))
+        _, dgram, _ = rig.request(code="b" * 26)
+        assert rig.helper.handle_datagram(dgram, ADDR) is None
+        assert rig.launched == 0
+        assert rig.helper.acks_sent == 0
+        assert rig.helper.dropped == 1
+
+
+def test_tampered_tag_is_dropped_without_reply():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d))
+        _, dgram, _ = rig.request()
+        bad = bytearray(dgram)
+        bad[-1] ^= 0x01
+        assert rig.helper.handle_datagram(bytes(bad), ADDR) is None
+        assert rig.launched == 0
+
+
+def test_old_and_future_timestamps_are_dropped():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d))
+        _, old, _ = rig.request(unix_time_ns=NOW_NS - WAKE_TIME_WINDOW_NS - 1)
+        _, future, _ = rig.request(unix_time_ns=NOW_NS + WAKE_TIME_WINDOW_NS + 1)
+        _, edge, _ = rig.request(unix_time_ns=NOW_NS - WAKE_TIME_WINDOW_NS)
+        assert rig.helper.handle_datagram(old, ADDR) is None
+        assert rig.helper.handle_datagram(future, ADDR) is None
+        assert rig.helper.handle_datagram(edge, ADDR) is not None
+        assert rig.launched == 1
+
+
+def test_retry_resends_cached_ack_without_starting_twice():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d))
+        _, dgram, nonce = rig.request()
+        first = rig.helper.handle_datagram(dgram, ADDR)
+        rig.clock.mono += 5.0  # phone retry 5 s later, same sealed bytes
+        second = rig.helper.handle_datagram(dgram, ADDR)
+        assert first is not None and second is not None
+        assert rig.open_ack(first) == (nonce, WAKE_STATE_STARTED)
+        assert rig.open_ack(second) == (nonce, WAKE_STATE_STARTED)
+        assert rig.launched == 1
+        assert rig.helper.acks_sent == 2
+
+
+def test_replay_with_different_plaintext_under_same_nonce_is_rejected():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d))
+        nonce = os.urandom(16)
+        _, first, _ = rig.request(nonce=nonce)
+        assert rig.helper.handle_datagram(first, ADDR) is not None
+        # Same nonce, new timestamp, new session -> new key -> valid tag but
+        # a different plaintext. Must be dropped.
+        _, second, _ = rig.request(nonce=nonce, unix_time_ns=NOW_NS + 1, session=SESSION + 1)
+        assert rig.helper.handle_datagram(second, ADDR) is None
+        assert rig.launched == 1
+
+
+def test_nonce_cache_expires_after_20_minutes():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d))
+        nonce = os.urandom(16)
+        _, first, _ = rig.request(nonce=nonce)
+        assert rig.helper.handle_datagram(first, ADDR) is not None
+        # 21 minutes later the entry is gone. The request is still inside the
+        # 10-minute time window if the phone clock is set to match.
+        rig.clock.mono += 21 * 60.0
+        rig.clock.unix_ns += 21 * 60 * 1_000_000_000
+        _, same_nonce_new_time, _ = rig.request(nonce=nonce)
+        assert rig.helper.handle_datagram(same_nonce_new_time, ADDR) is not None
+        assert rig.helper.dropped == 0
+
+
+def test_nonce_cache_is_bounded_to_max_entries(monkeypatch):
+    import tempfile
+    from pathlib import Path
+
+    import remotecontrol.wake as wake_mod
+
+    monkeypatch.setattr(wake_mod, "WAKE_NONCE_MAX", 4)
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d), host_running=True)
+        for i in range(9):
+            rig.clock.mono += 0.001
+            _, dgram, _ = rig.request()
+            assert rig.helper.handle_datagram(dgram, ADDR) is not None
+        assert len(rig.helper._acks) == 4
+        assert WAKE_NONCE_MAX == 8192
+
+
+def test_rate_limit_blocks_ip_after_10_failures_for_60s():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d))
+        _, bad, _ = rig.request(code="b" * 26)
+        for _ in range(9):
+            assert rig.helper.handle_datagram(bad, ADDR) is None
+        assert ADDR[0] not in rig.helper._blocked_until
+        rig.helper.handle_datagram(bad, ADDR)  # 10th failure blocks the IP
+        assert rig.helper._blocked_until[ADDR[0]] == pytest.approx(rig.clock.mono + 60.0)
+        # Even a valid request is ignored while the IP is blocked.
+        _, good, _ = rig.request()
+        assert rig.helper.handle_datagram(good, ADDR) is None
+        assert rig.launched == 0
+        # Another address is not blocked.
+        assert rig.helper.handle_datagram(good, ("127.0.0.2", 50000)) is not None
+        assert rig.launched == 1
+        # After 60 s the blocked IP works again.
+        rig.clock.mono += 60.01
+        _, good2, _ = rig.request()
+        assert rig.helper.handle_datagram(good2, ADDR) is not None
+
+
+def test_rotated_code_works_at_once_and_old_code_stops():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d), host_running=True)
+        new = rotate_code(rig.pairing_path)
+        assert rig.helper.reload_pairing() is True
+        assert rig.helper.code == new["code"]
+        _, old, _ = rig.request(code=CODE)
+        assert rig.helper.handle_datagram(old, ("127.0.0.1", 1)) is None
+        _, fresh, _ = rig.request(code=new["code"])
+        assert rig.helper.handle_datagram(fresh, ("127.0.0.1", 2)) is not None
+
+
+def test_non_wake_and_short_packets_are_dropped():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d))
+        assert rig.helper.handle_datagram(b"", ADDR) is None
+        assert rig.helper.handle_datagram(b"x" * 20, ADDR) is None
+        # A valid packet type in a wake channel that is not T_WAKE.
+        chan = rig.phone()
+        from remotecontrol.protocol import T_WAKE_ACK as ACK_TYPE
+        ack_dgram = chan.seal(ACK_TYPE, b"\x00" * 18)
+        assert rig.helper.handle_datagram(ack_dgram, ADDR) is None
+        assert rig.launched == 0
+
+
+def test_helper_over_loopback_udp():
+    """Real UDP sockets on loopback: request, ACK, retry with same bytes."""
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d))
+        rig.helper.start()
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(2.0)
+        try:
+            chan, dgram, nonce = rig.request()
+            addr = ("127.0.0.1", rig.helper.address[1])
+            sock.sendto(dgram, addr)
+            reply, _ = sock.recvfrom(65535)
+            master = derive_master_key(CODE, bytes.fromhex(HOST_ID))
+            pkt, payload = WakeChannel(master, SESSION, DIR_H2C).open(reply)
+            assert pkt.type == T_WAKE_ACK
+            assert unpack_wake_ack(payload) == (nonce, WAKE_STATE_STARTED)
+            sock.sendto(dgram, addr)
+            reply2, _ = sock.recvfrom(65535)
+            _, payload2 = WakeChannel(master, SESSION, DIR_H2C).open(reply2)
+            assert unpack_wake_ack(payload2) == (nonce, WAKE_STATE_STARTED)
+            assert rig.launched == 1
+            # Bad code: no reply at all.
+            _, bad, _ = rig.request(code="b" * 26)
+            sock.sendto(bad, addr)
+            with pytest.raises(socket.timeout):
+                sock.settimeout(0.3)
+                sock.recvfrom(65535)
+        finally:
+            sock.close()
+            rig.helper.stop()
+
+
+def test_host_lock_detects_running_host(tmp_path):
+    from remotecontrol.pairing import acquire_instance_lock
+    from remotecontrol.wake import HostLock
+
+    p = tmp_path / "pairing.json"
+    lock = HostLock(p)
+    assert lock.is_running() is False
+    held = acquire_instance_lock(p.with_name("host.lock"))
+    try:
+        assert lock.is_running() is True
+    finally:
+        held.close()
+    assert lock.is_running() is False
+
+
+def test_helper_cli_parser_has_helper_command():
+    from remotecontrol.__main__ import build_parser
+
+    args = build_parser().parse_args(["helper", "--keep-awake", "--port", "47900"])
+    assert args.cmd == "helper"
+    assert args.keep_awake is True
+    assert args.port == 47900
+    assert args.func.__name__ == "cmd_helper"
