@@ -7,10 +7,18 @@ targetSdk 35.
 
 1. `MainActivity`: form for the laptop address, UDP port (default 47800),
    pairing code and host ID. **Find laptop on this Wi-Fi** listens for host
-   beacons and fills the fields. Beacons are matched by host ID, so on a shared
-   network the app picks only your laptop. With no host ID yet, it shows a
-   list of the laptops that answered. A saved laptop is filled in and
-   connected automatically on a fresh launch.
+   beacons and fills the fields, including the laptop MAC and wake helper port
+   from the new beacon fields (old beacons still work). Beacons are matched by
+   host ID, so on a shared network the app picks only your laptop. With no
+   host ID yet, it shows a list of the laptops that answered. A saved laptop is
+   filled in and connected automatically on a fresh launch. **Wake laptop**
+   sends a sealed wake request to the wake helper (Tailscale address if set,
+   else laptop address, on the helper port) and connects when the host is
+   ready. The optional **Also try a LAN wake-up packet** checkbox sends 3
+   magic packets to `255.255.255.255:9` when the helper does not answer (works
+   only from sleep or hibernate, on the same Wi-Fi). Saved fields include the
+   MAC, helper port, Tailscale address and the fallback option, all encrypted
+   by `PairingStore`.
 2. `SessionActivity`: opens the UDP session, shows the decoded H.264 stream in
    a `SurfaceView`, shows an auto-hiding stats overlay, and sends direct
    touch, text and key input. It reconnects with backoff after a network
@@ -88,7 +96,9 @@ app/src/main/java/com/example/remotecontrol/
   RemoteSession.kt          UDP handshake, receive loop, ping/clock offset, input resend, stats
   SessionActivity.kt        SurfaceView, direct touch, zoom, overlay, stats, reconnect
   SessionKeepAliveService.kt foreground service (connectedDevice)
-  MainActivity.kt           connection form, saved pairing, beacon discovery
+  MainActivity.kt           connection form, saved pairing, beacon discovery, wake button
+  Beacon.kt                 LAN beacon parser
+  WakeClient.kt             wake request/ACK loop and WOL magic packet
   PairingStore.kt           encrypted saved pairing (Android Keystore)
 app/src/test/java/.../ProtocolVectorsTest.kt   parity tests vs Python
 ```

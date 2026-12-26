@@ -26,7 +26,9 @@ The host is one UDP socket; a single client session at a time. Video and input s
 | Module | Role |
 |---|---|
 | `crypto.py` | PBKDF2, HKDF, ChaCha20-Poly1305, replay window |
-| `protocol.py` | header, secure channel, frame fragmentation and reassembly |
+| `protocol.py` | header, secure channel, frame fragmentation and reassembly, wake packet helpers and `WakeChannel` |
+| `beacon.py` | LAN beacon format and parser (`RC1 ...`), laptop MAC lookup |
+| `wake.py` | wake helper on UDP 47822: auth, time window, nonce cache, rate limit, host start |
 | `inputs.py` | input event model, wire encoding, dedupe window |
 | `capture.py` | `synthetic`, `mss` (X11/Wayland), `dxgi` (dxcam, untested) |
 | `encoder.py` | `H264Encoder` (libx264, zero latency, long GOP), `H264Decoder` (PyAV, for the reference client) |
@@ -35,7 +37,7 @@ The host is one UDP socket; a single client session at a time. Video and input s
 | `client.py` | reference phone: handshake, reassembly, decode, input acks/resends, stats |
 | `relay.py` | rendezvous + fallback forwarding |
 | `stats.py` | percentile summaries |
-| `__main__.py` | CLI: `host`, `client`, `relay` |
+| `__main__.py` | CLI: `host`, `client`, `relay`, `helper`, `pairing` |
 | `bench/` | `latency_bench.py` (loopback), `interprocess_demo.py` (two real processes) |
 
 ### Threads and queues
@@ -74,14 +76,36 @@ Resends pending inputs every 30 ms up to 6 tries.
 | File | Role |
 |---|---|
 | `Crypto.kt` | PBKDF2, HKDF, ChaCha20-Poly1305 (JCE), replay window |
-| `Protocol.kt` | header, secure channel, reassembler, input encoders |
+| `Protocol.kt` | header, secure channel, reassembler, input encoders, wake packet helpers and `WakeChannel` |
+| `Beacon.kt` | LAN beacon parser (host id, port, hostname, MAC, helper port) |
+| `WakeClient.kt` | sealed wake requests every 1 s for up to 20 s, ACK handling, WOL magic packet |
 | `H264Decoder.kt` | MediaCodec AVC decoder into a `Surface`, low-latency keys, `releaseOutputBuffer(index, true)` |
 | `RemoteSession.kt` | UDP handshake, receive loop, ping/clock offset, decode, input queue/resends, stats |
 | `SessionActivity.kt` | `SurfaceView`, touch trackpad, key buttons, text field, stats overlay |
 | `SessionKeepAliveService.kt` | foreground service (`connectedDevice`) while a session is open |
-| `MainActivity.kt` | host/port/code/host-id form |
+| `MainActivity.kt` | connection form, saved pairing, beacon discovery, Wake laptop button, Tailscale field, LAN fallback option |
 
 No AndroidX, no third-party libraries: plain framework + Kotlin stdlib. One less thing to break and a small APK.
+
+### Wake path
+
+```text
+PHONE (MainActivity + WakeClient)               LAPTOP
+Wake laptop button
+  derive master (PBKDF2), pick session + 16-byte nonce
+  seal T_WAKE with wake key c2h ----UDP 47822----> WakeHelper
+  repeat same bytes every 1 s (up to 20 s)         check time window, open, nonce cache
+                                                    host not running -> start host
+  <----UDP 47822---- T_WAKE_ACK (state, nonce)      host running -> RUNNING
+  state RUNNING: connect (RemoteSession)
+  state STARTED/STARTING: ask again every 1 s until RUNNING
+  no ACK after 20 s -> optional LAN magic packet (255.255.255.255:9)
+```
+
+Wake keys are domain separated from session keys (`rc-wake-v1-dir-{0,1}`).
+The helper is a separate normal-user process so a closed or crashed host can
+still be started. The beacon on UDP 47821 carries the MAC and helper port as
+plain LAN data.
 
 ## Latency path (measured in the sandbox)
 

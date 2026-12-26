@@ -62,6 +62,15 @@
             android:inputType="textNoSuggestions"
             android:singleLine="true" />
 
+        <EditText
+            android:id="@+id/tailscaleInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="Tailscale address (optional, for wake outside home)"
+            android:inputType="textUri"
+            android:singleLine="true" />
+
         <Button
             android:id="@+id/findButton"
             android:layout_width="match_parent"
@@ -70,11 +79,59 @@
             android:text="Find laptop on this Wi-Fi" />
 
         <Button
+            android:id="@+id/wakeButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Wake laptop" />
+
+        <Button
             android:id="@+id/connectButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="Connect" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Wake details (filled from the laptop beacon or the pairing output)"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/macInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:hint="Laptop MAC address (12 hex characters)"
+            android:importantForAutofill="no"
+            android:inputType="textNoSuggestions"
+            android:singleLine="true" />
+
+        <EditText
+            android:id="@+id/helperPortInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:hint="Wake helper port"
+            android:inputType="number"
+            android:singleLine="true"
+            android:text="47822" />
+
+        <CheckBox
+            android:id="@+id/lanFallbackCheck"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Also try a LAN wake-up packet if the helper does not answer" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="A LAN wake-up packet only works if the laptop is in sleep or hibernate and the phone is on the same Wi-Fi."
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/statusText"

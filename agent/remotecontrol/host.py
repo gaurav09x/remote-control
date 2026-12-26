@@ -22,6 +22,7 @@ from .crypto import (
     generate_pairing_code,
     new_host_id,
 )
+from .beacon import BEACON_PORT, format_beacon, lan_mac
 from .pairing import load_or_create_pairing
 from .encoder import H264Encoder
 from .injector import Injector, create_injector
@@ -50,6 +51,7 @@ from .protocol import (
     T_PING,
     T_PONG,
     T_QUALITY,
+    WAKE_HELPER_PORT,
     Packet,
     ProtocolError,
     SecureChannel,
@@ -91,6 +93,11 @@ class HostConfig:
     # Broadcast a small beacon on the local network so the Android app can
     # find this laptop without typing its IP address.
     lan_beacon: bool = True
+    # LAN MAC address shown in the beacon and `pairing` output. None detects
+    # the laptop MAC. It is LAN data only and never goes to the helper.
+    mac: Optional[str] = None
+    # Wake helper port in the beacon. 0 means the helper is off.
+    helper_port: int = WAKE_HELPER_PORT
 
 
 class Host:
@@ -215,10 +222,12 @@ class Host:
             ch if 33 <= ord(ch) <= 126 and ch != " " else "_"
             for ch in socket.gethostname()
         )[:32] or "windows"
-        msg = f"RC1 {self.host_id.hex()} {self.cfg.port} {name}".encode("ascii")
+        msg = format_beacon(
+            self.host_id.hex(), self.cfg.port, name, self.cfg.mac, self.cfg.helper_port
+        )
         while not self._stop.is_set():
             try:
-                beacon_sock.sendto(msg, ("255.255.255.255", 47821))
+                beacon_sock.sendto(msg, ("255.255.255.255", BEACON_PORT))
             except OSError:
                 pass
             self._stop.wait(2.0)
@@ -247,6 +256,8 @@ class Host:
             "address": f"{self.address[0]}:{self.address[1]}",
             "screen": f"{self.width}x{self.height}@{self.cfg.fps}",
             "encoder": self.encoder.name,
+            "mac": (self.cfg.mac or lan_mac()).lower(),
+            "helper_port": self.cfg.helper_port,
         }
 
     def _close_session(self) -> None:

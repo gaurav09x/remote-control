@@ -168,17 +168,41 @@ Python reference: `WakeChannel`, `pack_wake`, `unpack_wake`, `pack_wake_ack`, `u
 
 Non-JSON datagrams are forwarded between the paired host and client (fallback path). The session cipher still protects them end to end; the relay cannot read video or input.
 
+## LAN beacon (UDP 47821)
+
+The host broadcasts a plaintext beacon on the LAN every 2 seconds so the app
+can find the laptop without typing its IP address:
+
+```text
+RC1 <host_id> <port> <hostname> <mac> <helper_port>
+```
+
+| Field | Notes |
+|---|---|
+| `host_id` | 16 lowercase hex characters |
+| `port` | host UDP port (default 47800) |
+| `hostname` | up to 32 printable characters, no spaces |
+| `mac` | 12 lowercase hex characters, no separators (added in 0.7.0) |
+| `helper_port` | wake helper port, default 47822; `0` when the helper is off (added in 0.7.0) |
+
+Older beacons had only the first fields. A parser accepts 3 fields
+`RC1 <host_id> <port>`, 4 fields (with hostname), 5 fields (with `mac`) and
+all 6 fields. Older apps read the first fields they know and ignore the rest.
+The MAC is LAN data only: it is not sent in wake packets and is not needed
+over Tailscale. Python reference: `format_beacon` and `parse_beacon` in
+`agent/remotecontrol/beacon.py`.
+
 ## Compatibility checklist (Python <-> Kotlin)
 
 | Item | Python | Kotlin |
 |---|---|---|
 | PBKDF2 salt `"rc-proto-v1|" + host_id`, 600k rounds | `crypto.py` | `Crypto.kt` |
 | HKDF info `rc-v1-dir-{0,1}` | `crypto.py` | `Crypto.kt` |
-| Wake HKDF info `rc-wake-v1-dir-{0,1}` | `crypto.py` | `Crypto.kt` (item 4) |
-| Wake payload `<Q16s` / `<16sBB` | `protocol.py` | `Protocol.kt` (item 4) |
+| Wake HKDF info `rc-wake-v1-dir-{0,1}` | `crypto.py` | `Crypto.kt` |
+| Wake payload `<Q16s` / `<16sBB` | `protocol.py` | `Protocol.kt` |
 | Header `<BBHIIIHH` | `protocol.py` | `Protocol.kt` |
 | Video meta `<QQHHBBxx` | `protocol.py` | `Protocol.kt` |
 | Input events | `inputs.py` | `Protocol.kt` |
 | Key codes (X11 keysyms) | `inputs.py` | `Protocol.kt` |
 
-Verified by `android/app/src/test/java/com/example/remotecontrol/ProtocolVectorsTest.kt` (10 JVM tests) against vectors from `agent/tools/gen_vectors.py`: the Kotlin master key, HKDF keys, sealed `HELLO` bytes, opened `HELLO_ACK`, reassembled video fragments and all input encoders match the Python implementation exactly. Rerun `gen_vectors.py` and the Android tests after any protocol change. What remains unverified is Android framework behavior on a device (MediaCodec, sockets, service).
+Verified by `android/app/src/test/java/com/example/remotecontrol/ProtocolVectorsTest.kt` (17 JVM tests) against vectors from `agent/tools/gen_vectors.py`: the Kotlin master key, HKDF session and wake keys, sealed `HELLO` bytes, opened `HELLO_ACK`, reassembled video fragments, all input encoders, and the wake packets (a byte-identical sealed `T_WAKE` / `T_WAKE_ACK` and the opened Python wake packets) match the Python implementation exactly. Rerun `gen_vectors.py` and the Android tests after any protocol change. What remains unverified is Android framework behavior on a device (MediaCodec, sockets, service).

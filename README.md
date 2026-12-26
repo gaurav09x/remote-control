@@ -17,6 +17,9 @@ local network or Tailscale.
   restart. A rejected pairing code stops at once.
 - **Quality presets:** Low (20 fps, 1.5 Mbps), Med (30 fps, 2.5 Mbps) and
   High (60 fps, 4 Mbps).
+- **Wake laptop:** start the host from the phone with an encrypted wake request
+  (LAN or Tailscale). An optional LAN wake-up packet can wake the laptop from
+  sleep or hibernate.
 - **Clean screen:** the controls and stats overlay hide after 4 seconds. Swipe
   up from the bottom edge, or double-tap the black strip beside the video, to
   show or hide them.
@@ -66,9 +69,17 @@ Extract the repository, then run the setup script once:
 powershell -ExecutionPolicy Bypass -File scripts/setup_windows.ps1
 ```
 
-The script creates `.venv`, installs the Python packages, adds a firewall rule
-for UDP 47800, and adds a Startup shortcut that starts the host at login. Run
-it as Administrator if you want the firewall rule to be added.
+The script creates `.venv`, installs the Python packages, adds firewall rules
+for UDP 47800 (host) and UDP 47822 (wake helper), and adds a Startup shortcut
+that starts the host and the helper at login. The firewall rules allow only
+the local network and Tailscale address ranges. Setup asks if you want the
+wake helper; you can also pass `-NoHelper`. Run it as Administrator if you
+want the firewall rules to be added.
+
+The wake helper is a small normal-user process that listens on UDP 47822. It
+accepts only encrypted wake requests paired with your code, and it starts the
+host if it is not running. It is not a Windows service and needs no admin
+rights. It can start the host only when you are logged in to Windows.
 
 ### 2. Install the phone app
 
@@ -90,12 +101,16 @@ and install it on the phone. To build the APK yourself, see
    The host prints a line like this:
 
    ```text
-   PAIRING {"code": "abcdefghijklmnopqrstuvwxyz", "host_id": "0123456789abcdef", "address": "192.168.1.20", "port": 47800, ...}
+   PAIRING {"code": "abcdefghijklmnopqrstuvwxyz", "host_id": "0123456789abcdef", "address": "192.168.1.20", "port": 47800, "mac": "aabbccddeeff", "helper_port": 47822, ...}
    ```
+
+   The `mac` and `helper_port` fields are LAN data for the wake feature. They
+   are not secrets and are not stored in `pairing.json`.
 
 2. Open the app on the phone.
 3. Tap **Find laptop on this Wi-Fi** to fill in the address and port from the
-   host's beacon. When several laptops on the same network answer, the app
+   host's beacon. The beacon also carries the laptop MAC and wake helper port,
+   which older apps ignore. When several laptops on the same network answer, the app
    shows a list with each laptop name and host id, and you pick your own. If
    you type or already saved a host id, the app uses only the matching laptop.
    If the beacon is not heard, type the laptop address and port by hand (use
@@ -134,6 +149,8 @@ them):
 | `--injector` | `auto` | `win` (Windows), `x11`, `recording` (tests). |
 | `--encoder` | `auto` | `auto`, `libx264`, or a hardware encoder name. |
 | `--no-keep-awake` | off | Do not keep the laptop awake while the host runs. |
+| `--helper-port` | `47822` | Wake helper port shown in the LAN beacon. |
+| `--no-helper` | off | Wake helper is off; the beacon shows helper port `0`. |
 
 The host binds to `127.0.0.1` by default. Always pass `--bind 0.0.0.0` when
 the phone connects over the network. The included Startup shortcut does this.
@@ -146,6 +163,34 @@ Pairing data, the instance lock file and the host log live in
 Install [Tailscale](https://tailscale.com/download) on the laptop and the
 phone, sign both in to the same network, and use the laptop's `100.x.y.z`
 address in the app.
+
+### Wake the laptop from the phone
+
+The main screen has a **Wake laptop** button. It works when the laptop is on
+and logged in, but the host is closed, crashed or still starting:
+
+1. Start the wake helper on the laptop (setup adds it to the Startup shortcut,
+or run `python -m remotecontrol helper` by hand).
+2. Tap **Find laptop on this Wi-Fi** once. The beacon fills in the laptop
+address, MAC address and wake helper port. For use outside home, type the
+laptop's Tailscale address in the optional **Tailscale address** field.
+3. Tap **Wake laptop**. The app sends an encrypted wake request and shows
+**Waking the laptop...**, then **Laptop is starting...**, and connects when
+the host is ready. If nothing answers within 20 s it says **Could not reach
+the laptop**.
+
+The wake request goes to the Tailscale address if set, else to the laptop
+address, on the helper port (default 47822). The MAC address is only used for
+the optional LAN wake-up packet and is never sent in wake packets.
+
+**Sleep, hibernate and shutdown (limits):** the wake helper needs Windows
+running, so it cannot start a sleeping laptop. Turn on the optional
+**Also try a LAN wake-up packet** checkbox to send a Wake-on-LAN magic packet
+when the helper does not answer. That works only from sleep or hibernate, only
+when the phone is on the same Wi-Fi, and only if Wake-on-LAN is enabled on
+the laptop (see the setup script output). It does not work over Tailscale,
+from a full shutdown, from Fast Startup, or at the Windows login screen. A
+short note on the screen says this when the packet is sent.
 
 ## Building the Android app
 
@@ -249,8 +294,14 @@ Details and limits: [docs/TESTING.md](docs/TESTING.md).
   with `pairing --rotate` if it leaks.
 - A host started with `--bind 0.0.0.0` is reachable by every device that can
   route to it. Run it only on networks you trust, or over Tailscale.
-- The Windows setup adds an inbound UDP 47800 firewall rule. Remove it if you
-  stop using the app.
+- The Windows setup adds inbound UDP 47800 (host) and UDP 47822 (wake helper)
+  firewall rules, limited to the local network and Tailscale address ranges.
+  Remove them if you stop using the app.
+- The wake helper accepts only sealed `T_WAKE` packets with a timestamp within
+  10 minutes, drops bad, old or replayed packets without a reply, and blocks
+  an IP for 60 s after 10 failures. A wake packet can only start the host.
+  The LAN wake-up packet has no authentication and can only wake a laptop
+  from sleep on the same LAN.
 - Failed pairing attempts are rate-limited: 10 failures from one IP within 60
   seconds block that IP for 60 seconds.
 - The phone app blocks screenshots (`FLAG_SECURE`), has Android backup and
@@ -266,7 +317,7 @@ Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 | Problem | Check |
 |---|---|
 | Phone cannot find the laptop | Both devices must be on the same Wi-Fi network and the access point must not block broadcast or multicast traffic. The beacon uses UDP 47821. |
-| Phone cannot connect | Start the host with `--bind 0.0.0.0`, allow UDP 47800 inbound in Windows Firewall, and check the address shown in the PAIRING line. |
+| Phone cannot connect | Start the host with `--bind 0.0.0.0`, allow UDP 47800 inbound in Windows Firewall, and check the address shown in the PAIRING line. If Windows shows the Wi-Fi network as **Public**, set it to **Private**: an app or firewall rule that blocks Python on Public networks overrides the port rule. |
 | "Pairing rejected" | The code does not match the host. Run `pairing` on the laptop, or `pairing --rotate` and enter the new code. |
 | Host exits at once | Another host is already running. The instance lock allows one host per user. |
 | Host does not start after login | Check `%LOCALAPPDATA%\RemoteControl\host.log`. Run `scripts/setup_windows.ps1` again to rebuild the Startup shortcut and the Python environment. |

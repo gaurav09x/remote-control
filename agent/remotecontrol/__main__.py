@@ -14,6 +14,7 @@ import secrets
 import sys
 import time
 
+from .beacon import lan_mac
 from .client import PhoneClient
 from .host import Host, HostConfig
 from .inputs import InputEvent
@@ -81,6 +82,7 @@ def cmd_host(args) -> int:
         stop_on_close=bool(args.code),
         idle_timeout=0.0 if args.code else 8.0,
         lan_beacon=bool(getattr(args, "lan_beacon", True)),
+        helper_port=0 if args.no_helper else args.helper_port,
     )
     host = Host(cfg)
     info = host.pairing_info()
@@ -153,8 +155,19 @@ def cmd_pairing(args) -> int:
         print("[pairing] new code saved; a running host switches to it within a second")
     else:
         info = load_or_create_pairing()
-    print("PAIRING", json.dumps(info), flush=True)
+    # MAC and helper port are manual-entry helpers for the wake screen. They
+    # are not secrets and are not stored in pairing.json.
+    shown = {
+        **info,
+        "mac": lan_mac(),
+        "helper_port": 0 if args.no_helper else args.helper_port,
+    }
+    print("PAIRING", json.dumps(shown), flush=True)
     print(f"[pairing] file: {default_pairing_path()}", flush=True)
+    print(
+        f"[pairing] MAC {shown['mac']}  helper port {shown['helper_port']}",
+        flush=True,
+    )
     return 0
 
 
@@ -232,11 +245,15 @@ def build_parser() -> argparse.ArgumentParser:
     h.add_argument("--no-keep-awake", action="store_true", help="do not block laptop sleep")
     h.add_argument("--lan-beacon", dest="lan_beacon", action="store_true", default=True, help="broadcast a LAN beacon so the phone can find this laptop")
     h.add_argument("--no-lan-beacon", dest="lan_beacon", action="store_false", help="disable the LAN beacon")
+    h.add_argument("--helper-port", type=int, default=47822, help="wake helper port shown in the beacon (default 47822)")
+    h.add_argument("--no-helper", action="store_true", help="wake helper is off; the beacon shows helper port 0")
     h.add_argument("--duration", type=float, default=0.0, help="seconds; 0 = run until stopped")
     h.set_defaults(func=cmd_host)
 
     pr = sub.add_parser("pairing", help="show the saved host id and code; --rotate makes a new code")
     pr.add_argument("--rotate", action="store_true", help="replace the pairing code and keep the host id")
+    pr.add_argument("--helper-port", type=int, default=47822, help="wake helper port to show (default 47822)")
+    pr.add_argument("--no-helper", action="store_true", help="wake helper is off; show helper port 0")
     pr.set_defaults(func=cmd_pairing)
 
     c = sub.add_parser("client", help="run the phone-side reference client")

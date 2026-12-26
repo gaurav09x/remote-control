@@ -67,6 +67,13 @@ const val T_PONG = 0x14
 const val T_STATS = 0x15
 const val T_QUALITY = 0x16
 const val T_HELLO_REJECT = 0x17
+const val T_WAKE = 0x20
+const val T_WAKE_ACK = 0x21
+
+const val WAKE_NONCE_SIZE = 16
+const val WAKE_STATE_RUNNING = 0
+const val WAKE_STATE_STARTED = 1
+const val WAKE_STATE_STARTING = 2
 
 const val FRAME_FLAG_KEY = 0x01
 
@@ -313,3 +320,69 @@ fun hostNsToClientNs(hostNs: Long, clockOffsetNs: Long): Long = hostNs - clockOf
 // Unused import guard: keep ByteBuffer/Order referenced for future expansions.
 @Suppress("unused")
 private fun leBuffer(size: Int): ByteBuffer = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
+
+// Wake packets ---------------------------------------------------------------
+
+/** T_WAKE payload: <u64 unix_time_ns><16-byte nonce>. Mirrors pack_wake. */
+fun packWake(unixTimeNs: Long, nonce: ByteArray): ByteArray {
+    require(nonce.size == WAKE_NONCE_SIZE) { "wake nonce must be 16 bytes" }
+    require(unixTimeNs >= 0) { "wake time out of range" }
+    val b = ByteArray(8 + WAKE_NONCE_SIZE)
+    putU64(b, 0, unixTimeNs)
+    System.arraycopy(nonce, 0, b, 8, WAKE_NONCE_SIZE)
+    return b
+}
+
+fun unpackWake(payload: ByteArray): Pair<Long, ByteArray> {
+    if (payload.size != 8 + WAKE_NONCE_SIZE) throw ProtocolException("bad wake payload size")
+    return u64(payload, 0) to payload.copyOfRange(8, 8 + WAKE_NONCE_SIZE)
+}
+
+/** T_WAKE_ACK payload: <16-byte nonce><u8 state><u8 reserved>. Mirrors pack_wake_ack. */
+fun packWakeAck(nonce: ByteArray, state: Int): ByteArray {
+    require(nonce.size == WAKE_NONCE_SIZE) { "wake nonce must be 16 bytes" }
+    require(state in WAKE_STATE_RUNNING..WAKE_STATE_STARTING) { "unknown wake state" }
+    val b = ByteArray(WAKE_NONCE_SIZE + 2)
+    System.arraycopy(nonce, 0, b, 0, WAKE_NONCE_SIZE)
+    b[WAKE_NONCE_SIZE] = state.toByte()
+    return b
+}
+
+fun unpackWakeAck(payload: ByteArray): Pair<ByteArray, Int> {
+    if (payload.size != WAKE_NONCE_SIZE + 2) throw ProtocolException("bad wake ack payload size")
+    val state = payload[WAKE_NONCE_SIZE].toInt() and 0xFF
+    if (state !in WAKE_STATE_RUNNING..WAKE_STATE_STARTING) {
+        throw ProtocolException("unknown wake state $state")
+    }
+    return payload.copyOfRange(0, WAKE_NONCE_SIZE) to state
+}
+
+/**
+ * Seals and opens T_WAKE / T_WAKE_ACK with the wake keys. Mirrors WakeChannel
+ * in protocol.py: wake keys, no replay window (the helper dedupes by nonce).
+ */
+class WakeChannel(masterKey: ByteArray, val session: Int, val direction: Int) {
+    private val cipher = SessionCipher(masterKey, session, direction, replayProtect = false, wake = true)
+
+    fun seal(type: Int, payload: ByteArray): ByteArray {
+        if (type != T_WAKE && type != T_WAKE_ACK) {
+            throw ProtocolException("not a wake packet type: $type")
+        }
+        val seq = cipher.nextSeq()
+        val header = packHeader(Packet(type, 0, session, seq, 0, 0, 0))
+        return header + cipher.seal(header, payload, seq)
+    }
+
+    fun open(datagram: ByteArray, offset: Int = 0, length: Int = datagram.size - offset): Pair<Packet, ByteArray> {
+        if (length < HEADER_SIZE + 16) throw ProtocolException("datagram too short")
+        val header = datagram.copyOfRange(offset, offset + HEADER_SIZE)
+        val pkt = unpackHeader(header)
+        if (pkt.session != session) throw ProtocolException("wrong session")
+        if (pkt.type != T_WAKE && pkt.type != T_WAKE_ACK) {
+            throw ProtocolException("not a wake packet type: ${pkt.type}")
+        }
+        val body = datagram.copyOfRange(offset + HEADER_SIZE, offset + length)
+        val plain = cipher.open(header, body, pkt.seq)
+        return pkt to plain
+    }
+}
