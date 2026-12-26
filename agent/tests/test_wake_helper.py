@@ -410,3 +410,79 @@ def test_helper_cli_parser_has_helper_command():
     assert args.keep_awake is True
     assert args.port == 47900
     assert args.func.__name__ == "cmd_helper"
+    assert build_parser().parse_args(["helper"]).port is None  # saved helper_port
+
+
+def _run_helper_cli(monkeypatch):
+    """Patch WakeHelper and the run loop so cmd_helper returns at once."""
+    import types
+
+    from remotecontrol import __main__ as cli
+
+    seen = {}
+
+    class FakeHelper:
+        def __init__(self, bind, port, pairing_path):
+            seen.update(bind=bind, port=port)
+            self.address = ("0.0.0.0", port)
+            self.host_id = bytes.fromhex(HOST_ID)
+            self.acks_sent = self.dropped = self.hosts_started = 0
+
+        def start(self):
+            seen["started"] = True
+
+        def stop(self):
+            seen["stopped"] = True
+
+    def stop_loop(_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("remotecontrol.wake.WakeHelper", FakeHelper)
+    monkeypatch.setattr(cli, "time", types.SimpleNamespace(sleep=stop_loop))
+    return cli, seen
+
+
+def test_helper_cli_uses_saved_helper_port(tmp_path, monkeypatch, capsys):
+    from remotecontrol.pairing import set_helper_port
+
+    p = tmp_path / "pairing.json"
+    monkeypatch.setenv("RC_PAIRING_FILE", str(p))
+    cli, seen = _run_helper_cli(monkeypatch)
+    save_pairing(HOST_ID, CODE, p)
+    set_helper_port(47900, p)
+    args = cli.build_parser().parse_args(["helper"])
+    assert cli.cmd_helper(args) == 0
+    assert seen["port"] == 47900 and seen["started"] and seen["stopped"]
+    assert "listening on 0.0.0.0:47900" in capsys.readouterr().out
+
+
+def test_helper_cli_explicit_port_wins_over_saved(tmp_path, monkeypatch):
+    p = tmp_path / "pairing.json"
+    monkeypatch.setenv("RC_PAIRING_FILE", str(p))
+    cli, seen = _run_helper_cli(monkeypatch)
+    save_pairing(HOST_ID, CODE, p, helper_port=47900)
+    args = cli.build_parser().parse_args(["helper", "--port", "47901"])
+    assert cli.cmd_helper(args) == 0
+    assert seen["port"] == 47901
+
+
+def test_helper_cli_does_not_start_when_helper_port_is_zero(tmp_path, monkeypatch, capsys):
+    p = tmp_path / "pairing.json"
+    monkeypatch.setenv("RC_PAIRING_FILE", str(p))
+    cli, seen = _run_helper_cli(monkeypatch)
+    save_pairing(HOST_ID, CODE, p, helper_port=0)
+    args = cli.build_parser().parse_args(["helper"])
+    assert cli.cmd_helper(args) == 2
+    assert "started" not in seen and "listening" not in capsys.readouterr().out
+
+
+def test_helper_cli_rejects_bad_port(tmp_path, monkeypatch, capsys):
+    p = tmp_path / "pairing.json"
+    monkeypatch.setenv("RC_PAIRING_FILE", str(p))
+    cli, seen = _run_helper_cli(monkeypatch)
+    save_pairing(HOST_ID, CODE, p)
+    for bad in ("0", "70000"):
+        args = cli.build_parser().parse_args(["helper", "--port", bad])
+        assert cli.cmd_helper(args) == 2
+    assert "--port must be 1..65535" in capsys.readouterr().out
+    assert "started" not in seen

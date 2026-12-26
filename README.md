@@ -87,10 +87,12 @@ and install it on the phone. To build the APK yourself, see
    The host prints a line like this:
 
    ```text
-   PAIRING {"code": "abcdefghijklmnopqrstuvwxyz", "host_id": "0123456789abcdef", "address": "192.168.1.20:47800", "screen": "1280x720@60", "encoder": "libx264", "mac": "aabbccddeeff", "helper_port": 47822}
+   PAIRING {"code": "abcdefghijklmnopqrstuvwxyz", "host_id": "0123456789abcdef", "address": "0.0.0.0:47800", "screen": "1280x720@60", "encoder": "libx264", "mac": "aabbccddeeff", "helper_port": 47822}
    ```
 
-   `mac` is the laptop adapter's MAC address (12 lowercase hex) and
+   `address` is the bound address, so `0.0.0.0` with `--bind 0.0.0.0`. In
+   the phone, type the laptop's LAN IP (or its Tailscale IP) and port
+   `47800`. `mac` is the laptop adapter's MAC address (12 lowercase hex) and
    `helper_port` is the wake helper port (`0` = helper off). These two are LAN
    data for Wake-on-LAN: the phone uses the MAC only for a LAN magic packet,
    and neither value is sent in a wake request or needed over Tailscale. The
@@ -134,6 +136,14 @@ wake helper is off (the helper port is then `0`), or set another helper port:
 ```powershell
 ..\.venv\Scripts\python.exe -m remotecontrol pairing --helper-port 0
 ..\.venv\Scripts\python.exe -m remotecontrol pairing --helper-port 47822
+```
+
+Run the wake helper so a stopped host can be woken. It listens on the saved
+`helper_port` (`pairing --helper-port N` moves it too; `0` means helper off):
+
+```powershell
+cd agent
+..\.venv\Scripts\python.exe -m remotecontrol helper
 ```
 
 Useful host options (see `python -m remotecontrol host --help` for all of

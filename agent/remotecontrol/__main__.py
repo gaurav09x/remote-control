@@ -180,11 +180,24 @@ def cmd_helper(args) -> int:
     from .wake import WakeHelper
 
     pairing_path = default_pairing_path()
+    if args.port is not None:
+        port = args.port
+        if not 1 <= port <= 65535:
+            print("[helper] --port must be 1..65535", flush=True)
+            return 2
+    else:
+        # Use the same helper port the host puts in the LAN beacon, so
+        # `pairing --helper-port N` moves the helper too.
+        port = load_or_create_pairing(pairing_path)["helper_port"]
+        if port == 0:
+            print("[helper] helper is off (helper_port 0 in pairing.json); not starting", flush=True)
+            print("[helper] turn it on with: python -m remotecontrol pairing --helper-port 47822", flush=True)
+            return 2
     lock = acquire_instance_lock(pairing_path.with_name("helper.lock"))
     if lock is None:
         print("[helper] another helper is already running; exiting", flush=True)
         return 3
-    helper = WakeHelper(bind=args.bind, port=args.port, pairing_path=str(pairing_path))
+    helper = WakeHelper(bind=args.bind, port=port, pairing_path=str(pairing_path))
     keep_awake = False
     if args.keep_awake:
         keep_awake = _set_keep_awake(True)
@@ -269,9 +282,9 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--save-frame", default="")
     c.set_defaults(func=cmd_client)
 
-    w = sub.add_parser("helper", help="run the wake helper on UDP 47822")
+    w = sub.add_parser("helper", help="run the wake helper on the saved helper port (UDP 47822 by default)")
     w.add_argument("--bind", default="0.0.0.0")
-    w.add_argument("--port", type=int, default=47822)
+    w.add_argument("--port", type=int, default=None, help="UDP port to listen on (default: the helper_port saved in pairing.json; 0 there = helper off)")
     w.add_argument("--keep-awake", action="store_true", help="keep the laptop awake while the helper runs")
     w.set_defaults(func=cmd_helper)
 

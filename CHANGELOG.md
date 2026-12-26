@@ -14,6 +14,10 @@ Wake-on-LAN, work item 3 of [docs/WAKE_PLAN.md](docs/WAKE_PLAN.md).
   `host --helper-port N` overrides it, `pairing --helper-port N` saves it
   (`0` = helper off), and a running host picks up the saved value within a
   second. Older clients read the first fields and ignore the new ones.
+- **Helper uses the saved port:** `helper` without `--port` listens on the
+  `helper_port` saved in `pairing.json`, so `pairing --helper-port N` moves
+  the helper too. With saved `0` the helper does not start. `helper --port N`
+  sets it for that run.
 - **`pairing` prints `mac` and `helper_port`:** shown in the `PAIRING` line and
   in `pairing` output for manual entry in the phone. The MAC is detected on
   each run (Windows: the adapter of the default-route IP; Linux: `/sys/class/net`;
