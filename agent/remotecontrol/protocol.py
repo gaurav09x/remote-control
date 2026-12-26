@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from .crypto import DIR_C2H, DIR_H2C, ReplayError, SessionCipher
+from .crypto import DIR_C2H, DIR_H2C, ReplayError, SessionCipher, WakeCipher
 
 PROTO_VERSION = 1
 HEADER_FMT = "<BBHIIIHH"
@@ -38,8 +38,19 @@ T_PONG = 0x14
 T_STATS = 0x15
 T_QUALITY = 0x16  # client -> host: <HI (fps, bitrate bits/s)
 T_HELLO_REJECT = 0x17  # host -> phone: plaintext header only, HELLO did not open
+T_WAKE = 0x20  # phone -> wake helper: <u64 unix_time_ns><16-byte nonce>
+T_WAKE_ACK = 0x21  # wake helper -> phone: <16-byte nonce><u8 state><u8 reserved>
 
 QUALITY_FMT = "<HI"
+
+# Wake payloads
+WAKE_FMT = "<Q16s"
+WAKE_ACK_FMT = "<16sBB"
+WAKE_NONCE_SIZE = 16
+WAKE_STATE_RUNNING = 0  # host already running
+WAKE_STATE_STARTED = 1  # host started
+WAKE_STATE_STARTING = 2  # host starting, retry soon
+WAKE_HELPER_PORT = 47822
 
 # Video fragment payload: meta (24 bytes) + chunk bytes
 META_FMT = "<QQHHBBxx"  # capture_ns, encode_ns, width, height, flags, reserved, pad
@@ -198,6 +209,82 @@ def fragment_frame(
             )
         )
     return out
+
+
+# --------------------------------------------------------------------------
+# Wake
+# --------------------------------------------------------------------------
+
+
+def pack_wake(unix_time_ns: int, nonce: bytes) -> bytes:
+    """T_WAKE payload. Raises ValueError for a nonce that is not 16 bytes."""
+    if len(nonce) != WAKE_NONCE_SIZE:
+        raise ValueError("wake nonce must be 16 bytes")
+    if not 0 <= unix_time_ns < 1 << 64:
+        raise ValueError("wake time out of range")
+    return struct.pack(WAKE_FMT, unix_time_ns, nonce)
+
+
+def unpack_wake(payload: bytes) -> Tuple[int, bytes]:
+    """Return (unix_time_ns, nonce) from a T_WAKE payload."""
+    if len(payload) != struct.calcsize(WAKE_FMT):
+        raise ProtocolError("bad wake payload size")
+    return struct.unpack(WAKE_FMT, payload)
+
+
+def pack_wake_ack(nonce: bytes, state: int) -> bytes:
+    """T_WAKE_ACK payload. Raises ValueError for a bad nonce or state."""
+    if len(nonce) != WAKE_NONCE_SIZE:
+        raise ValueError("wake nonce must be 16 bytes")
+    if state not in (WAKE_STATE_RUNNING, WAKE_STATE_STARTED, WAKE_STATE_STARTING):
+        raise ValueError("unknown wake state")
+    return struct.pack(WAKE_ACK_FMT, nonce, state, 0)
+
+
+def unpack_wake_ack(payload: bytes) -> Tuple[bytes, int]:
+    """Return (nonce, state) from a T_WAKE_ACK payload."""
+    if len(payload) != struct.calcsize(WAKE_ACK_FMT):
+        raise ProtocolError("bad wake ack payload size")
+    nonce, state, _reserved = struct.unpack(WAKE_ACK_FMT, payload)
+    if state not in (WAKE_STATE_RUNNING, WAKE_STATE_STARTED, WAKE_STATE_STARTING):
+        raise ProtocolError(f"unknown wake state {state}")
+    return nonce, state
+
+
+class WakeChannel:
+    """Seals and opens T_WAKE / T_WAKE_ACK with the wake keys.
+
+    Uses the same 20-byte header and ChaCha20-Poly1305 as the live session.
+    `direction` is the sender's direction: DIR_C2H for the phone, DIR_H2C for
+    the helper. A phone and helper pair with opposite directions open each
+    other's packets. No replay window: the helper dedupes by nonce.
+    """
+
+    def __init__(self, master_key: bytes, session: int, direction: int):
+        self.cipher = WakeCipher(master_key, session, direction)
+        self.session = session
+        self.direction = direction
+
+    def seal(self, ptype: int, payload: bytes) -> bytes:
+        if ptype not in (T_WAKE, T_WAKE_ACK):
+            raise ProtocolError(f"not a wake packet type: {ptype:#x}")
+        seq = self.cipher.next_seq()
+        pkt = Packet(type=ptype, session=self.session, seq=seq)
+        header = pack_header(pkt)
+        return header + self.cipher.seal(header, payload, seq)
+
+    def open(self, datagram: bytes) -> Tuple[Packet, bytes]:
+        if len(datagram) < HEADER_SIZE + 16:
+            raise ProtocolError("datagram too short")
+        pkt = unpack_header(datagram)
+        if pkt.session != self.session:
+            raise ProtocolError("wrong session")
+        if pkt.type not in (T_WAKE, T_WAKE_ACK):
+            raise ProtocolError(f"not a wake packet type: {pkt.type:#x}")
+        header = datagram[:HEADER_SIZE]
+        body = datagram[HEADER_SIZE:]
+        plain = self.cipher.open(header, body, pkt.seq)
+        return pkt, plain
 
 
 @dataclass(slots=True)
