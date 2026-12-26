@@ -29,6 +29,72 @@ class ProtocolVectorsTest {
     private val hostId = hex("host_id")
     private val session = props.getProperty("session").toInt()
     private val master by lazy { Crypto.deriveMasterKey(code, hostId) }
+    private val wakeSession = props.getProperty("wake_session").toInt()
+    private val wakeTimeNs = props.getProperty("wake_time_ns").toLong()
+    private val wakeNonce = hex("wake_nonce")
+    private val wakeState = props.getProperty("wake_state").toInt()
+
+    @Test
+    fun wakeKeysMatchPython() {
+        assertEquals(hexString("key_wake_c2h"), Crypto.hkdfWake(master, wakeSession, DIR_C2H).toHex())
+        assertEquals(hexString("key_wake_h2c"), Crypto.hkdfWake(master, wakeSession, DIR_H2C).toHex())
+        // Wake keys are domain separated from the live session keys.
+        assertTrue(
+            hexString("key_wake_c2h") != Crypto.hkdf(master, wakeSession, DIR_C2H).toHex()
+        )
+    }
+
+    @Test
+    fun sealedWakePacketIsByteIdentical() {
+        val tx = WakeChannel(master, wakeSession, DIR_C2H)
+        val packet = tx.seal(T_WAKE, packWake(wakeTimeNs, wakeNonce))
+        assertEquals(hexString("wake_packet"), packet.toHex())
+    }
+
+    @Test
+    fun sealedWakeAckIsByteIdentical() {
+        val tx = WakeChannel(master, wakeSession, DIR_H2C)
+        val packet = tx.seal(T_WAKE_ACK, packWakeAck(wakeNonce, wakeState))
+        assertEquals(hexString("wake_ack_packet"), packet.toHex())
+    }
+
+    @Test
+    fun opensPythonWakePacket() {
+        val rx = WakeChannel(master, wakeSession, DIR_C2H)
+        val raw = hex("wake_packet")
+        val (header, payload) = rx.open(raw, 0, raw.size)
+        assertEquals(T_WAKE, header.type)
+        assertEquals(wakeSession, header.session)
+        val (timeNs, nonce) = unpackWake(payload)
+        assertEquals(wakeTimeNs, timeNs)
+        assertArrayEquals(wakeNonce, nonce)
+    }
+
+    @Test
+    fun opensPythonWakeAckAndParsesState() {
+        val rx = WakeChannel(master, wakeSession, DIR_H2C)
+        val raw = hex("wake_ack_packet")
+        val (header, payload) = rx.open(raw, 0, raw.size)
+        assertEquals(T_WAKE_ACK, header.type)
+        assertEquals(wakeSession, header.session)
+        val (nonce, state) = unpackWakeAck(payload)
+        assertArrayEquals(wakeNonce, nonce)
+        assertEquals(wakeState, state)
+    }
+
+    @Test
+    fun wakePacketFromWrongKeyIsRejected() {
+        val wrongMaster = Crypto.deriveMasterKey("000000", hostId)
+        val wrong = WakeChannel(wrongMaster, wakeSession, DIR_C2H)
+        val raw = hex("wake_packet")
+        var failed = false
+        try {
+            wrong.open(raw, 0, raw.size)
+        } catch (_: Exception) {
+            failed = true
+        }
+        assertTrue("wrong key must fail authentication", failed)
+    }
 
     @Test
     fun masterKeyMatchesPython() {

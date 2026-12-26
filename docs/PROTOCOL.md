@@ -174,11 +174,11 @@ Non-JSON datagrams are forwarded between the paired host and client (fallback pa
 |---|---|---|
 | PBKDF2 salt `"rc-proto-v1|" + host_id`, 600k rounds | `crypto.py` | `Crypto.kt` |
 | HKDF info `rc-v1-dir-{0,1}` | `crypto.py` | `Crypto.kt` |
-| Wake HKDF info `rc-wake-v1-dir-{0,1}` | `crypto.py` | `Crypto.kt` (item 4) |
-| Wake payload `<Q16s` / `<16sBB` | `protocol.py` | `Protocol.kt` (item 4) |
+| Wake HKDF info `rc-wake-v1-dir-{0,1}` | `crypto.py` | `Crypto.kt` |
+| Wake payload `<Q16s` / `<16sBB` | `protocol.py` | `Protocol.kt` |
 | Header `<BBHIIIHH` | `protocol.py` | `Protocol.kt` |
 | Video meta `<QQHHBBxx` | `protocol.py` | `Protocol.kt` |
 | Input events | `inputs.py` | `Protocol.kt` |
 | Key codes (X11 keysyms) | `inputs.py` | `Protocol.kt` |
 
-Verified by `android/app/src/test/java/com/example/remotecontrol/ProtocolVectorsTest.kt` (10 JVM tests) against vectors from `agent/tools/gen_vectors.py`: the Kotlin master key, HKDF keys, sealed `HELLO` bytes, opened `HELLO_ACK`, reassembled video fragments and all input encoders match the Python implementation exactly. Rerun `gen_vectors.py` and the Android tests after any protocol change. What remains unverified is Android framework behavior on a device (MediaCodec, sockets, service).
+Verified by `android/app/src/test/java/com/example/remotecontrol/ProtocolVectorsTest.kt` (17 JVM tests) against vectors from `agent/tools/gen_vectors.py`: the Kotlin master key, HKDF session and wake keys, sealed `HELLO` bytes, opened `HELLO_ACK`, reassembled video fragments, all input encoders, and the wake packets (a byte-identical sealed `T_WAKE` / `T_WAKE_ACK` and the opened Python wake packets) match the Python implementation exactly. Rerun `gen_vectors.py` and the Android tests after any protocol change. What remains unverified is Android framework behavior on a device (MediaCodec, sockets, service).

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 — unreleased
+
+Wake-on-LAN work in progress.
+
+- **Wake test vectors and Kotlin parity tests:** `agent/tools/gen_vectors.py`
+  now also writes the wake keys, a sealed `T_WAKE` and a sealed `T_WAKE_ACK`.
+  `Crypto.kt` gains `hkdfWake`, `Protocol.kt` gains the wake payload helpers
+  (`packWake`, `unpackWake`, `packWakeAck`, `unpackWakeAck`) and
+  `WakeChannel`. `ProtocolVectorsTest.kt` opens the Python-sealed wake packets,
+  parses them and seals byte-identical ones from the same inputs (17 JVM tests
+  total).
+
 ## 0.6.1 — 2026-12-25
 
 Fixes for a fresh Windows install and for shared networks.

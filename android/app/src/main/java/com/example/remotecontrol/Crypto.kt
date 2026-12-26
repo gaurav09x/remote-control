@@ -26,7 +26,14 @@ object Crypto {
             .generateSecret(spec).encoded
     }
 
-    fun hkdf(master: ByteArray, session: Int, direction: Int): ByteArray {
+    fun hkdf(master: ByteArray, session: Int, direction: Int): ByteArray =
+        hkdfWithInfo(master, session, "rc-v1-dir-$direction")
+
+    /** Wake key for T_WAKE / T_WAKE_ACK, separate from the session keys. */
+    fun hkdfWake(master: ByteArray, session: Int, direction: Int): ByteArray =
+        hkdfWithInfo(master, session, "rc-wake-v1-dir-$direction")
+
+    private fun hkdfWithInfo(master: ByteArray, session: Int, info: String): ByteArray {
         val salt = ByteArray(4)
         putU32(salt, 0, session)
         val extract = Mac.getInstance("HmacSHA256")
@@ -34,7 +41,7 @@ object Crypto {
         val prk = extract.doFinal(master)
         val expand = Mac.getInstance("HmacSHA256")
         expand.init(SecretKeySpec(prk, "HmacSHA256"))
-        expand.update("rc-v1-dir-$direction".toByteArray(Charsets.US_ASCII))
+        expand.update(info.toByteArray(Charsets.US_ASCII))
         expand.update(1.toByte())
         return expand.doFinal().copyOf(32)
     }
@@ -73,8 +80,13 @@ class SessionCipher(
     val session: Int,
     direction: Int,
     replayProtect: Boolean = true,
+    wake: Boolean = false,
 ) {
-    private val key = Crypto.hkdf(masterKey, session, direction)
+    private val key = if (wake) {
+        Crypto.hkdfWake(masterKey, session, direction)
+    } else {
+        Crypto.hkdf(masterKey, session, direction)
+    }
     private var seq = 0
     private val replay: ReplayWindow? = if (replayProtect) ReplayWindow() else null
 
