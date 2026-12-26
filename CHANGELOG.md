@@ -69,9 +69,13 @@ optional LAN magic packet for sleep and hibernate.
   the host running the helper answered `acks=1, hosts_started=0` and the app
   reconnected in a new session; with the host stopped the helper logged
   `host started (pid 10980)`, `hosts_started=1, acks=7`, started the new host
-  on UDP 47800 and the app reconnected and streamed 1452 frames. Tailscale
-  wake and the sleep magic packet were not exercised on the phone; details
-  are in `docs/TESTING.md`.
+  on UDP 47800 and the app reconnected and streamed 1452 frames. **Tailscale
+  wake passed:** phone on mobile data (LTE), host stopped, laptop Tailscale
+  address in the field; helper logged `host started (pid 12240)`,
+  `hosts_started=2, acks=11` and the host saw the client from the phone's
+  Tailscale address in a new session (497 frames, 19 touches). The sleep
+  magic packet was not exercised on the phone; details are in
+  `docs/TESTING.md`.
 
 ## 0.6.1 — 2026-12-25
 
