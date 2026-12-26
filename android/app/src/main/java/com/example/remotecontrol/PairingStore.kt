@@ -17,7 +17,16 @@ import javax.crypto.spec.GCMParameterSpec
  * Keystore and never leaves it, so the prefs file alone is not readable.
  */
 object PairingStore {
-    data class Saved(val host: String, val port: Int, val code: String, val hostId: String)
+    data class Saved(
+        val host: String,
+        val port: Int,
+        val code: String,
+        val hostId: String,
+        val mac: String = "",
+        val helperPort: Int = 47822,
+        val tailscale: String = "",
+        val lanFallback: Boolean = false,
+    )
 
     private const val PREFS = "pairing"
     private const val KEY_BLOB = "laptop"
@@ -48,6 +57,10 @@ object PairingStore {
                 put("port", saved.port)
                 put("code", saved.code)
                 put("hostId", saved.hostId)
+                put("mac", saved.mac)
+                put("helperPort", saved.helperPort)
+                put("tailscale", saved.tailscale)
+                put("lanFallback", saved.lanFallback)
             }.toString().toByteArray(Charsets.UTF_8)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key())
@@ -78,9 +91,15 @@ object PairingStore {
                 Charsets.UTF_8
             )
             val p = JSONObject(plain)
+            // mac, helperPort, tailscale and lanFallback are new in 0.7.0;
+            // old saved blobs load with safe defaults.
             Saved(
                 p.getString("host"), p.getInt("port"),
-                p.getString("code"), p.getString("hostId")
+                p.getString("code"), p.getString("hostId"),
+                p.optString("mac", ""),
+                p.optInt("helperPort", 47822),
+                p.optString("tailscale", ""),
+                p.optBoolean("lanFallback", false),
             )
         } catch (_: Exception) {
             null
