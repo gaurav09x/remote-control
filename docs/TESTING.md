@@ -104,7 +104,7 @@ rig below.
 
 ## What is NOT tested
 
-1. **Real Android phone**: covered on a test device (Android 14, 5 GHz Wi-Fi). Still open: two-finger scroll had no scripted adb test, and other vendors' decoders are unknown.
+1. **Real Android phone**: covered on test devices (Android 14 and Android 12 / MIUI 14, Wi-Fi). Still open: two-finger scroll, wake flows (see the wake checklist above), and other vendors' decoders are unknown.
 2. **Windows agent**: DXGI capture (`DxgiCapture` via dxcam) and
    `WinSendInput`. The code exists and the key map is unit-tested; the Win32
    calls were never executed.
@@ -126,13 +126,23 @@ saw. Do not commit real MAC addresses, IP addresses or pairing codes.
 
 | Check | How | Result |
 |---|---|---|
+| Connect over LAN (0.7.0 app) | App 0.7.0 on the phone, host 0.7.0 on the laptop, same Wi-Fi. Tap **Find laptop on this Wi-Fi**, enter token and host id, tap **Connect**. | **Pass, 2026-12-26.** Xiaomi phone (Android 12, MIUI 14) on Wi-Fi to Windows 10 laptop. The new 6-field beacon filled address, port, MAC (12 hex) and helper port 47822; an old 4-field beacon from the running 0.6.1 host filled only address and port (old beacon compatibility). Host log: `client connected from 192.168.1.18:42779`, 266 frames sent, 0 duplicates. The user confirmed the phone could control the PC. |
+| Wake helper on the laptop | `python -m remotecontrol helper` on the laptop. | Helper started: `listening on 0.0.0.0:47822`. Wake requests from the phone were not exercised in this run (checked by `test_wake_helper.py` and `test_wake_protocol.py` only). |
 | LAN wake, host stopped | Laptop unlocked, host stopped, helper running. Tap **Wake laptop** on Wi-Fi. Expect: "Waking the laptop...", "Laptop is starting...", host starts, app connects and shows video. | pending |
 | LAN wake, host already running | Host and helper running. Tap **Wake laptop**. Expect: "Laptop is awake and ready. Connecting..." and the session opens. | pending |
 | Tailscale wake | Phone and laptop on the same tailnet, host stopped, Tailscale address filled. Tap **Wake laptop**. Expect the request reaches the helper over the tailnet and the host starts. | pending |
 | Sleep: LAN magic packet | Laptop in sleep (S3), phone on the same Wi-Fi, LAN fallback checkbox on. Tap **Wake laptop**. Expect: helper times out after 20 s, the app notes that a LAN packet was sent, and the laptop wakes. Note: this does not work over Tailscale or from a full shutdown. | pending |
-| Firewall scope | From outside the allowed ranges, UDP 47822 gets no reply. On the laptop `Get-NetFirewallRule -DisplayName "RemoteControl wake helper"` shows `LocalSubnet`, `100.64.0.0/10`, `fd7a:115c:a1e0::/48`. | pending |
-| Bad code and replayed packet | Wrong code: no ACK, app stops after 20 s. Same sealed packet sent again after 20 minutes (or with a new plaintext under the same nonce): dropped without a reply. Helper counters `dropped` go up, `hosts_started` stays the same. | pending |
-| Setup script on a fresh PC | Run `scripts/setup_windows.ps1`; check the rules, helper on/off question, WOL check output and Startup shortcut. | pending |
+| Firewall scope | From outside the allowed ranges, UDP 47822 gets no reply. On the laptop `Get-NetFirewallRule -DisplayName "RemoteControl wake helper"` shows `LocalSubnet`, `100.64.0.0/10`, `fd7a:115c:a1e0::/48`. | **Rules checked, 2026-12-26.** `netsh advfirewall firewall show rule` on Windows 10 shows both rules enabled, inbound, UDP 47800 / 47822, remote IP `LocalSubnet,100.64.0.0/10,fd7a:115c:a1e0::/48`, action Allow. Traffic from outside those ranges was not tested. |
+| Bad code and replayed packet | Wrong code: no ACK, app stops after 20 s. Same sealed packet sent again after 20 minutes (or with a new plaintext under the same nonce): dropped without a reply. Helper counters `dropped` go up, `hosts_started` stays the same. | Covered by `test_wake_helper.py` (13 drop/rate-limit cases). Phone-side 20 s timeout was not run by hand. |
+| Setup script on a fresh PC | Run `scripts/setup_windows.ps1`; check the rules, helper on/off question, WOL check output and Startup shortcut. | Not run as a whole (it changes the Startup shortcut and needs a fresh PC). Script parsed without errors; the two firewall rules it creates were added by hand and checked on Windows 10. |
+
+### Firewall note found on Windows 10
+
+On the test laptop the Wi-Fi network was set to **Public**. An existing firewall
+rule blocked `python.exe` inbound on Public networks, and a Block rule wins over
+the port Allow rules, so the phone got "No answer from the host". Setting the
+Wi-Fi network type to **Private** fixed it at once. On a normal network with
+no such block rule the two scoped UDP rules are enough.
 
 ## How the numbers are measured
 

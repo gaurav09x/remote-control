@@ -317,7 +317,7 @@ Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 | Problem | Check |
 |---|---|
 | Phone cannot find the laptop | Both devices must be on the same Wi-Fi network and the access point must not block broadcast or multicast traffic. The beacon uses UDP 47821. |
-| Phone cannot connect | Start the host with `--bind 0.0.0.0`, allow UDP 47800 inbound in Windows Firewall, and check the address shown in the PAIRING line. |
+| Phone cannot connect | Start the host with `--bind 0.0.0.0`, allow UDP 47800 inbound in Windows Firewall, and check the address shown in the PAIRING line. If Windows shows the Wi-Fi network as **Public**, set it to **Private**: an app or firewall rule that blocks Python on Public networks overrides the port rule. |
 | "Pairing rejected" | The code does not match the host. Run `pairing` on the laptop, or `pairing --rotate` and enter the new code. |
 | Host exits at once | Another host is already running. The instance lock allows one host per user. |
 | Host does not start after login | Check `%LOCALAPPDATA%\RemoteControl\host.log`. Run `scripts/setup_windows.ps1` again to rebuild the Startup shortcut and the Python environment. |

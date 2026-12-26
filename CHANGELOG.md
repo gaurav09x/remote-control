@@ -59,8 +59,14 @@ optional LAN magic packet for sleep and hibernate.
 - Android: `assembleDebug testDebugUnitTest` passes with 23 JVM tests
   (17 protocol parity tests and 6 beacon/magic-packet tests).
 - `scripts/setup_windows.ps1` parses without errors.
-- Phone checks (LAN wake, Tailscale wake, sleep, firewall) are recorded in
-  `docs/TESTING.md`.
+- Phone (Xiaomi, Android 12, MIUI 14) on Wi-Fi to a Windows 10 laptop, app
+  0.7.0: the new 6-field beacon filled address, port, MAC and helper port
+  47822; an old 4-field beacon from the running 0.6.1 host still worked.
+  Connect over LAN succeeded (`client connected`, 266 frames sent) and the
+  phone controlled the PC. The wake helper started and listened on UDP 47822.
+  The two firewall rules were checked with `netsh` (enabled, inbound, right
+  port and remote scope). The Wake button flows, Tailscale wake and sleep
+  were not exercised on the phone; details are in `docs/TESTING.md`.
 
 ## 0.6.1 — 2026-12-25
 
