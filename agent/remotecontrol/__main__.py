@@ -4,6 +4,7 @@
     python -m remotecontrol pairing [--rotate]
     python -m remotecontrol client --host 127.0.0.1 --port 47800 --code 123456 --host-id <hex>
     python -m remotecontrol relay  --port 47801
+    python -m remotecontrol helper [--keep-awake]
 """
 from __future__ import annotations
 
@@ -157,6 +158,47 @@ def cmd_pairing(args) -> int:
     return 0
 
 
+def cmd_helper(args) -> int:
+    from .wake import WakeHelper
+
+    pairing_path = default_pairing_path()
+    lock = acquire_instance_lock(pairing_path.with_name("helper.lock"))
+    if lock is None:
+        print("[helper] another helper is already running; exiting", flush=True)
+        return 3
+    helper = WakeHelper(bind=args.bind, port=args.port, pairing_path=str(pairing_path))
+    keep_awake = False
+    if args.keep_awake:
+        keep_awake = _set_keep_awake(True)
+        if keep_awake:
+            print("[helper] keeping the laptop awake", flush=True)
+    helper.start()
+    print(
+        f"[helper] listening on {helper.address[0]}:{helper.address[1]} "
+        f"host_id={helper.host_id.hex()}",
+        flush=True,
+    )
+    try:
+        while True:
+            time.sleep(1.0)
+            print(
+                f"[helper] acks={helper.acks_sent} dropped={helper.dropped} "
+                f"hosts_started={helper.hosts_started}",
+                flush=True,
+            )
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if keep_awake:
+            _set_keep_awake(False)
+        helper.stop()
+        try:
+            lock.close()
+        except OSError:
+            pass
+    return 0
+
+
 def cmd_relay(args) -> int:
     relay = RelayServer(bind=args.bind, port=args.port)
     relay.start()
@@ -206,6 +248,12 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--no-input", action="store_true")
     c.add_argument("--save-frame", default="")
     c.set_defaults(func=cmd_client)
+
+    w = sub.add_parser("helper", help="run the wake helper on UDP 47822")
+    w.add_argument("--bind", default="0.0.0.0")
+    w.add_argument("--port", type=int, default=47822)
+    w.add_argument("--keep-awake", action="store_true", help="keep the laptop awake while the helper runs")
+    w.set_defaults(func=cmd_helper)
 
     r = sub.add_parser("relay", help="run the UDP rendezvous/relay server")
     r.add_argument("--bind", default="0.0.0.0")
