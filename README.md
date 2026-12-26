@@ -275,6 +275,7 @@ Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 - [Protocol](docs/PROTOCOL.md)
 - [Testing](docs/TESTING.md)
 - [Changelog](CHANGELOG.md)
+- [Wake-on-LAN plan](docs/WAKE_PLAN.md)
 
 ## Contributing
 
