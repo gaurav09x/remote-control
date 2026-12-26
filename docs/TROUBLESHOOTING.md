@@ -15,14 +15,14 @@
 
 ## The pairing code is rejected
 
-- Codes are short lived. Generate a fresh code on the host and enter it promptly.
-- Check you are entering the code shown by the host you want to control, not an old code from an earlier session.
-- If the clock on either device is badly wrong, fix the time and generate a new code.
+- The host keeps its pairing code in `pairing.json` and reuses it on every start, so the code is persistent and does not expire between sessions.
+- Check you typed the code shown by the host you want to control.
+- If you think the code leaked, rotate it with `pairing --rotate`, then enter the new code.
 
 ## Video is black, but input still works
 
 - The session is connected, so pairing and networking are fine. The problem is screen capture on the host.
-- On the host, check that screen recording or screen capture permission is granted to the agent.
+- On Windows, check whether the host is showing the lock screen or the secure desktop prompt that appears with UAC, as either can blank the captured screen.
 - Locking the host, switching user, or a secure desktop prompt can blank the captured screen. Unlock the host and reconnect.
 - Try disconnecting and reconnecting so capture starts again.
 
