@@ -80,6 +80,9 @@ The wake helper is a small normal-user process that listens on UDP 47822. It
 accepts only encrypted wake requests paired with your code, and it starts the
 host if it is not running. It is not a Windows service and needs no admin
 rights. It can start the host only when you are logged in to Windows.
+The helper uses the saved `helper_port` (default 47822). `pairing
+--helper-port N` changes it, and a running helper moves to the new port
+within a second, without a restart.
 
 ### 2. Install the phone app
 
@@ -105,7 +108,8 @@ and install it on the phone. To build the APK yourself, see
    ```
 
    The `mac` and `helper_port` fields are LAN data for the wake feature. They
-   are not secrets and are not stored in `pairing.json`.
+   are not secrets. The `mac` is not stored in `pairing.json`. The saved
+   `helper_port` is stored there, so a running host and helper can follow it.
 
 2. Open the app on the phone.
 3. Tap **Find laptop on this Wi-Fi** to fill in the address and port from the
@@ -137,6 +141,15 @@ restart):
 ..\.venv\Scripts\python.exe -m remotecontrol pairing --rotate
 ```
 
+Change the wake helper port (a running host beacon and a running helper pick
+it up within a second, without a restart; `--no-helper` or `--helper-port 0`
+turns the helper off in the beacon and keeps a running helper on its current
+port):
+
+```powershell
+..\.venv\Scripts\python.exe -m remotecontrol pairing --helper-port 47900
+```
+
 Useful host options (see `python -m remotecontrol host --help` for all of
 them):
 
@@ -149,8 +162,8 @@ them):
 | `--injector` | `auto` | `win` (Windows), `x11`, `recording` (tests). |
 | `--encoder` | `auto` | `auto`, `libx264`, or a hardware encoder name. |
 | `--no-keep-awake` | off | Do not keep the laptop awake while the host runs. |
-| `--helper-port` | `47822` | Wake helper port shown in the LAN beacon. |
-| `--no-helper` | off | Wake helper is off; the beacon shows helper port `0`. |
+| `--helper-port` | saved value (`47822`) | Wake helper port in the LAN beacon for this run. Overrides the saved `helper_port`; a fixed value does not follow later changes. |
+| `--no-helper` | off | Wake helper is off for this run; the beacon shows helper port `0`. The saved value is not changed. |
 
 The host binds to `127.0.0.1` by default. Always pass `--bind 0.0.0.0` when
 the phone connects over the network. The included Startup shortcut does this.
@@ -170,7 +183,9 @@ The main screen has a **Wake laptop** button. It works when the laptop is on
 and logged in, but the host is closed, crashed or still starting:
 
 1. Start the wake helper on the laptop (setup adds it to the Startup shortcut,
-or run `python -m remotecontrol helper` by hand).
+or run `python -m remotecontrol helper` by hand). Without `--port`, the
+helper uses the saved `helper_port` and follows changes to it. `--port N`
+fixes the port for that run.
 2. Tap **Find laptop on this Wi-Fi** once. The beacon fills in the laptop
 address, MAC address and wake helper port. For use outside home, type the
 laptop's Tailscale address in the optional **Tailscale address** field.
@@ -319,6 +334,7 @@ Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 | Phone cannot find the laptop | Both devices must be on the same Wi-Fi network and the access point must not block broadcast or multicast traffic. The beacon uses UDP 47821. |
 | Phone cannot connect | Start the host with `--bind 0.0.0.0`, allow UDP 47800 inbound in Windows Firewall, and check the address shown in the PAIRING line. If Windows shows the Wi-Fi network as **Public**, set it to **Private**: an app or firewall rule that blocks Python on Public networks overrides the port rule. |
 | "Pairing rejected" | The code does not match the host. Run `pairing` on the laptop, or `pairing --rotate` and enter the new code. |
+| Wake helper does not answer after a helper port change | A running helper without `--port` moves to the saved `helper_port` within a second. If you started it with `helper --port N`, it stays on N; restart it without `--port`. `helper_port` `0` means helper off: run `pairing --helper-port 47822`. |
 | Host exits at once | Another host is already running. The instance lock allows one host per user. |
 | Host does not start after login | Check `%LOCALAPPDATA%\RemoteControl\host.log`. Run `scripts/setup_windows.ps1` again to rebuild the Startup shortcut and the Python environment. |
 | No video, black screen | Use the High preset, check `%LOCALAPPDATA%\RemoteControl\host.log`, and make sure the phone is on 5 GHz Wi-Fi for best results. |
