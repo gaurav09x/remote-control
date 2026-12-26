@@ -57,6 +57,17 @@ def derive_session_key(master: bytes, session: int, direction: int) -> bytes:
     return hkdf.derive(master)
 
 
+def derive_wake_key(master: bytes, session: int, direction: int) -> bytes:
+    """Wake key for T_WAKE / T_WAKE_ACK, separate from the session keys."""
+    hkdf = HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=struct.pack("<I", session),
+        info=b"rc-wake-v1-dir-%d" % direction,
+    )
+    return hkdf.derive(master)
+
+
 class ReplayError(Exception):
     pass
 
@@ -95,10 +106,12 @@ class SessionCipher:
         session: int,
         direction: int,
         replay_protect: bool = True,
+        wake: bool = False,
     ):
         self.session = session
         self.direction = direction
-        self.key = derive_session_key(master_key, session, direction)
+        derive = derive_wake_key if wake else derive_session_key
+        self.key = derive(master_key, session, direction)
         self.aead = ChaCha20Poly1305(self.key)
         self.seq = 0
         self.replay: Optional[ReplayWindow] = ReplayWindow() if replay_protect else None
@@ -121,3 +134,15 @@ class SessionCipher:
             return self.aead.decrypt(self._nonce(seq), ciphertext, header)
         except InvalidTag as exc:
             raise InvalidTag("packet failed authentication") from exc
+
+
+class WakeCipher(SessionCipher):
+    """Cipher for wake packets: wake keys, no replay window.
+
+    A retry resends the same sealed T_WAKE bytes and the cached T_WAKE_ACK
+    is returned again, so duplicates are handled by the helper's nonce cache,
+    not by dropping old sequences here.
+    """
+
+    def __init__(self, master_key: bytes, session: int, direction: int):
+        super().__init__(master_key, session, direction, replay_protect=False, wake=True)
