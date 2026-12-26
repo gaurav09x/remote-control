@@ -1,0 +1,74 @@
+name: Bug report
+description: Something does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security problems here. See [SECURITY.md](https://github.com/gaurav09x/remote-control/blob/main/SECURITY.md).
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release tag or commit you used.
+      placeholder: v0.6.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options:
+        - Python agent (laptop)
+        - Android app
+        - UDP relay
+        - Docs or build
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Laptop OS, phone model, Android version.
+      placeholder: Windows 11, Pixel 6, Android 14
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the host with ...
+        2. Open the app and connect ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Paste the host log or logcat. Remove the pairing code, IP addresses and host id.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I removed the pairing code, IP addresses and other private data from this report.
+          required: true
