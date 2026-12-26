@@ -13,12 +13,14 @@ from remotecontrol.protocol import (
     T_WAKE_ACK,
     WAKE_STATE_RUNNING,
     WAKE_STATE_STARTED,
+    WAKE_STATE_STARTING,
     WakeChannel,
     pack_wake,
     unpack_wake_ack,
 )
 from remotecontrol.wake import (
     WAKE_NONCE_MAX,
+    WAKE_START_GRACE_S,
     WAKE_TIME_WINDOW_NS,
     WakeHelper,
 )
@@ -106,6 +108,49 @@ def test_valid_wake_starts_stopped_host_and_acks():
         assert rig.helper.dropped == 0
 
 
+def test_second_wake_during_host_start_reports_starting_and_does_not_launch_again():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "pairing.json"
+        save_pairing(HOST_ID, CODE, p)
+        clock = FakeClock()
+        calls = []
+        helper = WakeHelper(
+            bind="127.0.0.1",
+            port=0,
+            pairing_path=str(p),
+            is_host_running=lambda: False,  # host has not taken host.lock yet
+            launcher=lambda: calls.append(1) or 4242,
+            clock=clock.time_ns,
+            monotonic=clock.monotonic,
+            verbose=False,
+        )
+        master = derive_master_key(CODE, bytes.fromhex(HOST_ID))
+
+        def ask(session):
+            nonce = os.urandom(16)
+            chan = WakeChannel(master, session, DIR_C2H)
+            dgram = chan.seal(T_WAKE, pack_wake(clock.unix_ns, nonce))
+            reply = helper.handle_datagram(dgram, ADDR)
+            pkt, payload = WakeChannel(master, session, DIR_H2C).open(reply)
+            assert pkt.type == T_WAKE_ACK
+            ack_nonce, state = unpack_wake_ack(payload)
+            assert ack_nonce == nonce
+            return state
+
+        assert ask(1) == WAKE_STATE_STARTED
+        assert ask(2) == WAKE_STATE_STARTING
+        assert len(calls) == 1
+        assert helper.hosts_started == 1
+        # After the grace time, a new wake launches the host again.
+        clock.mono += WAKE_START_GRACE_S + 0.1
+        assert ask(3) == WAKE_STATE_STARTED
+        assert len(calls) == 2
+        helper.stop()
+
+
 def test_host_already_running_acks_running_and_does_not_launch():
     import tempfile
     from pathlib import Path
@@ -190,6 +235,30 @@ def test_replay_with_different_plaintext_under_same_nonce_is_rejected():
         _, second, _ = rig.request(nonce=nonce, unix_time_ns=NOW_NS + 1, session=SESSION + 1)
         assert rig.helper.handle_datagram(second, ADDR) is None
         assert rig.launched == 1
+
+
+def test_acks_in_one_session_use_new_sequence_numbers():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        rig = Rig(Path(d), host_running=True)
+        nonce = os.urandom(16)
+        _, first, _ = rig.request(nonce=nonce)
+        r1 = rig.helper.handle_datagram(first, ADDR)
+        # New wake attempt in the same session: new nonce, same wake key.
+        _, second, _ = rig.request()
+        r2 = rig.helper.handle_datagram(second, ADDR)
+        assert r1 is not None and r2 is not None
+        # Same ciphertext body would mean the keystream and tag key were reused.
+        assert r1[20:] != r2[20:]
+        from remotecontrol.protocol import unpack_header
+        assert unpack_header(r1).seq != unpack_header(r2).seq
+        # A retry of the first request still returns the cached ACK bytes.
+        rig.clock.mono += 1.0
+        r1_again = rig.helper.handle_datagram(first, ADDR)
+        assert unpack_header(r1_again).seq not in (unpack_header(r1).seq, unpack_header(r2).seq)
+        assert rig.open_ack(r1_again) == (nonce, WAKE_STATE_RUNNING)
 
 
 def test_nonce_cache_expires_after_20_minutes():

@@ -19,7 +19,6 @@ Security rules (docs/WAKE_PLAN.md, work item 2):
 """
 from __future__ import annotations
 
-import os
 import socket
 import subprocess
 import sys
@@ -63,6 +62,11 @@ WAKE_NONCE_MAX = 8192
 WAKE_FAILURE_LIMIT = 10
 WAKE_FAILURE_WINDOW_S = 60.0
 WAKE_BLOCK_S = 60.0
+# Bound the per-IP tables so spoofed source addresses cannot grow them forever.
+WAKE_TRACK_MAX = 4096
+# After a launch, give the host this long to take host.lock. A second wake in
+# that gap gets WAKE_STATE_STARTING and does not launch a second host.
+WAKE_START_GRACE_S = 15.0
 
 
 class HostLock:
@@ -167,7 +171,13 @@ class WakeHelper:
         self.verbose = verbose
 
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if sys.platform == "win32":
+            # Block another local process from binding the same port.
+            self.sock.setsockopt(
+                socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", -5), 1
+            )
+        else:
+            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         if sys.platform == "win32" and hasattr(socket, "SIO_UDP_CONNRESET"):
             try:
                 self.sock.ioctl(socket.SIO_UDP_CONNRESET, False)
@@ -183,6 +193,10 @@ class WakeHelper:
         self._failures: Dict[str, deque] = {}
         self._blocked_until: Dict[str, float] = {}
         self._start_lock = threading.Lock()
+        self._last_launch: Optional[float] = None
+        # Helper-side sequence for T_WAKE_ACK. Every ACK must use a new seq:
+        # a repeated (session, seq) reuses the ChaCha20-Poly1305 nonce and key.
+        self._ack_seq = 0
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self.acks_sent = 0
@@ -200,10 +214,11 @@ class WakeHelper:
         mtime = self._stat_mtime()
         if mtime is None or mtime == self._pairing_mtime:
             return False
-        self._pairing_mtime = mtime
         info = read_pairing(self.pairing_path)
         if info is None:
+            # Keep the old mtime so the next pass retries the read.
             return False
+        self._pairing_mtime = mtime
         if info["host_id"] != self.host_id.hex():
             return False
         if info["code"] == self.code:
@@ -253,14 +268,33 @@ class WakeHelper:
             pass
 
     # -- rate limit --------------------------------------------------------
+    def _prune_rate_maps(self, now: float) -> None:
+        for ip in [i for i, until in self._blocked_until.items() if until <= now]:
+            del self._blocked_until[ip]
+        for ip in list(self._failures):
+            q = self._failures[ip]
+            while q and now - q[0] > WAKE_FAILURE_WINDOW_S:
+                q.popleft()
+            if not q:
+                del self._failures[ip]
+        while len(self._failures) >= WAKE_TRACK_MAX:
+            del self._failures[next(iter(self._failures))]
+        while len(self._blocked_until) >= WAKE_TRACK_MAX:
+            del self._blocked_until[next(iter(self._blocked_until))]
+
     def _note_failure(self, ip: str, now: float) -> None:
-        q = self._failures.setdefault(ip, deque())
+        if len(self._failures) >= WAKE_TRACK_MAX or len(self._blocked_until) >= WAKE_TRACK_MAX:
+            self._prune_rate_maps(now)
+        q = self._failures.get(ip)
+        if q is None:
+            q = deque()
+            self._failures[ip] = q
         q.append(now)
         while q and now - q[0] > WAKE_FAILURE_WINDOW_S:
             q.popleft()
         if len(q) >= WAKE_FAILURE_LIMIT:
             self._blocked_until[ip] = now + WAKE_BLOCK_S
-            q.clear()
+            self._failures.pop(ip, None)
             if self.verbose:
                 print(f"[helper] too many failed wake attempts from {ip}; blocked for {WAKE_BLOCK_S:.0f} s", flush=True)
 
@@ -286,8 +320,18 @@ class WakeHelper:
         """Start the host if it is not running. Returns the wake state."""
         with self._start_lock:
             if self.is_host_running():
+                self._last_launch = None
                 return WAKE_STATE_RUNNING
+            now = self.monotonic()
+            if (
+                self._last_launch is not None
+                and now - self._last_launch < WAKE_START_GRACE_S
+            ):
+                # A host was launched a moment ago and has not taken host.lock
+                # yet. Do not start a second one.
+                return WAKE_STATE_STARTING
             pid = self.launcher()
+            self._last_launch = now
             self.hosts_started += 1
             if self.verbose:
                 print(f"[helper] host started (pid {pid})", flush=True)
@@ -308,7 +352,7 @@ class WakeHelper:
             return None
         try:
             reply = self._handle_valid(data, addr, now)
-        except (ProtocolError, InvalidTag, ValueError):
+        except (ProtocolError, InvalidTag, ValueError, OSError):
             reply = None
         if reply is None:
             self._note_failure(ip, now)
@@ -351,5 +395,11 @@ class WakeHelper:
         return reply
 
     def _seal_ack(self, chan: WakeChannel, session: int, ack_payload: bytes) -> bytes:
+        self._ack_seq = (self._ack_seq + 1) & 0xFFFFFFFF
+        if self._ack_seq == 0:
+            # 2**32 ACKs with one master key: practically unreachable. Refuse
+            # to wrap instead of reusing a nonce.
+            raise ProtocolError("ack sequence exhausted; rotate the pairing code")
         tx = WakeChannel(self.master, session, DIR_H2C)
+        tx.cipher.seq = self._ack_seq - 1
         return tx.seal(T_WAKE_ACK, ack_payload)
