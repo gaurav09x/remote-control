@@ -51,6 +51,8 @@ Receiver replay protection: a 4096-packet sliding window rejects duplicate and o
 | 0x15 | STATS | reserved | not used yet |
 | 0x16 | QUALITY | phone -> host | `<u16 fps, u32 bitrate_bps>` (fps 5..120, bitrate 200 kbps..20 Mbps) |
 | 0x17 | HELLO_REJECT | host -> phone | none; plaintext header only (type 0x17, same session as the bad HELLO) |
+| 0x20 | WAKE | phone -> wake helper | `<u64 unix_time_ns, 16-byte nonce>` (24 bytes) |
+| 0x21 | WAKE_ACK | wake helper -> phone | `<16-byte nonce, u8 state, u8 reserved>` (18 bytes) |
 
 ### Handshake
 
@@ -117,6 +119,43 @@ e2e_ms = (decode_done_client + offset - capture_ns) / 1e6
 
 This lets the Android stats overlay show true capture-to-decode time across two devices without synced clocks. Note that `capture_ns - offset` is the capture time on the client clock. The Kotlin client now uses this formula; an early emulator test had the sign wrong and showed a large negative e2e.
 
+### Wake (UDP 47822, wake helper)
+
+Wake packets start the host on the laptop. They are separate from the live session: the wake helper listens on UDP 47822 and does not need a running host. The same 20-byte header, nonce and ChaCha20-Poly1305 apply, with the header as associated data. Video, input and the handshake do not change. See `docs/WAKE_PLAN.md` for the full design.
+
+| Type | Name | Direction | Payload |
+|---:|---|---|---|
+| 0x20 | `T_WAKE` | phone -> helper | `<u64 unix_time_ns><16-byte nonce>` (24 bytes) |
+| 0x21 | `T_WAKE_ACK` | helper -> phone | `<16-byte nonce><u8 state><u8 reserved>` (18 bytes) |
+
+`unix_time_ns` is the phone wall clock when it builds the request (unsigned 64-bit, little endian). `nonce` is 16 random bytes per wake attempt; it is not a secret. In `T_WAKE_ACK`, `nonce` echoes the request nonce and `reserved` is 0 and ignored on receive.
+
+| `state` | Name | Meaning |
+|---:|---|---|
+| 0 | `WAKE_STATE_RUNNING` | Host already running |
+| 1 | `WAKE_STATE_STARTED` | Host started |
+| 2 | `WAKE_STATE_STARTING` | Host starting; retry soon |
+
+#### Wake keys
+
+1. `master = PBKDF2-HMAC-SHA256(code, salt = "rc-proto-v1|" + host_id, 600000 rounds, 32 bytes)` (the existing master key).
+2. `key_wake_c2h = HKDF-SHA256(master, salt = session, info = "rc-wake-v1-dir-0")`.
+3. `key_wake_h2c = HKDF-SHA256(master, salt = session, info = "rc-wake-v1-dir-1")`.
+
+These keys are domain separated from `key_c2h` / `key_h2c`, so a wake packet can never open as a session packet or the reverse. Nonce: `session (4) || seq (4) || 0 (4)`, as in the session. The phone picks a random `session` for the wake attempt; the helper reads it from the header. No new key material goes on the wire.
+
+#### Wake rules
+
+- **Time bound:** the helper rejects a `T_WAKE` whose `unix_time_ns` is more than 10 minutes from the helper wall clock. There is no session yet, so the wall clock is used.
+- **Replay bound:** the helper keeps a nonce cache for 20 minutes, at most 8192 entries. A retry resends the **same sealed datagram** (same bytes). The helper decrypts it and returns the cached `T_WAKE_ACK` for that nonce. It never accepts a second different plaintext under the same nonce. The wake cipher therefore has no sequence replay window; deduplication is the helper's nonce cache.
+- **Silent drop:** wrong code, wrong host id, bad tag, old timestamp or blocked IP gets no reply. The phone cannot use the helper as an oracle.
+- **Packet type check:** the wake channel accepts only `T_WAKE` (sent by the phone, direction 0) and `T_WAKE_ACK` (sent by the helper, direction 1). Any other type or a wrong session is rejected before decryption.
+- **Rate limit:** 10 failures in 60 s blocks that IP for 60 s (same as the host).
+- **Phone retry:** send the same sealed `T_WAKE` every 1 s, up to 20 s, until a `T_WAKE_ACK` with the same nonce arrives. No reply after the timeout: stop.
+- **No LAN data in the packet:** the MAC address is not part of the wake protocol. The phone uses it only for the WOL magic packet fallback. The wake request itself is encrypted and authenticated.
+
+Python reference: `WakeChannel`, `pack_wake`, `unpack_wake`, `pack_wake_ack`, `unpack_wake_ack` in `agent/remotecontrol/protocol.py`; `derive_wake_key` and `WakeCipher` in `agent/remotecontrol/crypto.py`.
+
 ### Relay messages (JSON over UDP, default port 47801)
 
 | Message | Direction | Meaning |
@@ -135,6 +174,8 @@ Non-JSON datagrams are forwarded between the paired host and client (fallback pa
 |---|---|---|
 | PBKDF2 salt `"rc-proto-v1|" + host_id`, 600k rounds | `crypto.py` | `Crypto.kt` |
 | HKDF info `rc-v1-dir-{0,1}` | `crypto.py` | `Crypto.kt` |
+| Wake HKDF info `rc-wake-v1-dir-{0,1}` | `crypto.py` | `Crypto.kt` (item 4) |
+| Wake payload `<Q16s` / `<16sBB` | `protocol.py` | `Protocol.kt` (item 4) |
 | Header `<BBHIIIHH` | `protocol.py` | `Protocol.kt` |
 | Video meta `<QQHHBBxx` | `protocol.py` | `Protocol.kt` |
 | Input events | `inputs.py` | `Protocol.kt` |
