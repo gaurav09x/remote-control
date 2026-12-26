@@ -65,8 +65,13 @@ optional LAN magic packet for sleep and hibernate.
   Connect over LAN succeeded (`client connected`, 266 frames sent) and the
   phone controlled the PC. The wake helper started and listened on UDP 47822.
   The two firewall rules were checked with `netsh` (enabled, inbound, right
-  port and remote scope). The Wake button flows, Tailscale wake and sleep
-  were not exercised on the phone; details are in `docs/TESTING.md`.
+  port and remote scope). **Wake laptop button, both LAN cases passed:** with
+  the host running the helper answered `acks=1, hosts_started=0` and the app
+  reconnected in a new session; with the host stopped the helper logged
+  `host started (pid 10980)`, `hosts_started=1, acks=7`, started the new host
+  on UDP 47800 and the app reconnected and streamed 1452 frames. Tailscale
+  wake and the sleep magic packet were not exercised on the phone; details
+  are in `docs/TESTING.md`.
 
 ## 0.6.1 — 2026-12-25
 
