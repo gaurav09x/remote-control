@@ -25,6 +25,14 @@ input handling, the Android app and the host scripts.
 
 The README has the security model and its known limits.
 
+Wake feature notes (0.7.0): the wake helper on UDP 47822 reuses the pairing
+code and host id. It accepts only sealed `T_WAKE` packets with a timestamp
+within 10 minutes, drops bad, old or replayed packets without a reply, keeps
+a bounded nonce cache and rate-limits failures per IP. Wake keys are domain
+separated from session keys. The optional LAN wake-up packet is
+unauthenticated and can only wake a laptop from sleep on the same LAN; the
+MAC address stays on the LAN and is never sent in wake packets.
+
 ## Supported versions
 
 Only the latest release receives security fixes.

@@ -49,10 +49,11 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 | `test_security.py` | 4 | 128-bit base32 pairing token, PBKDF2 >= 600k rounds and token sensitivity, host strong token by default, failed-pairing IP lockout |
 | `test_pairing.py` | 6 | Saved pairing create/reuse/rotate, corrupt file, host survives client close and applies rotation, explicit code ignores the file |
 | `test_features_060.py` | 8 | Encoder auto selection and fallback, quality preset changes fps and bitrate, instance lock, keep-awake, LAN beacon |
+| `test_beacon.py` | 8 | New 6-field beacon format, helper port 0, MAC validation (fake MAC), old 3-field and 4-field beacons still parse, bad beacons rejected, host pairing info, actual beacon broadcast on UDP 47821, `pairing` CLI prints MAC and helper port |
 | `test_wake_protocol.py` | 13 | Wake packet types and payloads (24 / 18 bytes, all three states), bad payload rejection, wake keys domain separated from video/input keys, `T_WAKE` and `T_WAKE_ACK` seal/open roundtrip, tamper rejection (body and header), wrong code / direction / session rejected, wake key does not open a live session packet, retry resends the same sealed bytes |
 | `test_wake_helper.py` | 17 | Wake helper (`wake.py`): valid wake starts a stopped host and sends `T_WAKE_ACK` with state started, host already running sends state running without launching, a second wake while the host is still starting sends state starting and does not launch again (then launches after the grace time), each ACK in one session uses a new sequence number (no nonce reuse), wrong code / tampered tag / old or future timestamp dropped without reply, timestamp window edge, retry with the same sealed bytes returns the cached ACK and starts the host once, same nonce with a different plaintext rejected, nonce cache expires after 20 minutes and is bounded to 8192 entries, per-IP rate limit (10 failures in 60 s blocks the IP for 60 s, other IPs still work), rotated code works at once and the old code stops, non-wake and short packets dropped, real UDP loopback request/ACK/retry and silent drop for a bad code, host lock detection, `helper` CLI parser |
 
-Total: 95 tests. One test skips on Windows (the non-Windows injector guard).
+Total: 103 tests. One test skips on Windows (the non-Windows injector guard).
 
 ### End-to-end tests over real loopback UDP
 
@@ -63,7 +64,7 @@ Total: 95 tests. One test skips on Windows (the non-Windows injector guard).
 
 ## What the Android JVM tests cover
 
-`android/app/src/test/java/.../ProtocolVectorsTest.kt`, 11 tests against vectors produced by the Python code:
+`android/app/src/test/java/.../ProtocolVectorsTest.kt` (17 tests) against vectors produced by the Python code, plus `WakeUnitTest.kt` (6 tests) for the beacon parser, MAC check and Wake-on-LAN magic packet (102 bytes: 6 x 0xFF + MAC repeated 16 times). Total 23 JVM tests.
 
 - PBKDF2 master key, HKDF direction keys (exact hex match)
 - Sealed `HELLO` is **byte-identical** to Python (same key, nonce, tag) -> ChaCha20-Poly1305 construction matches
@@ -73,6 +74,9 @@ Total: 95 tests. One test skips on Windows (the non-Windows injector guard).
 - All six input encoders match Python byte for byte
 - Header roundtrip; reassembler ignores old frames and delivers incomplete frames only when complete
 - Host-to-client clock conversion (`hostNsToClientNs`), including negative offsets
+- Wake keys, sealed `T_WAKE` and `T_WAKE_ACK` byte-identical to Python, opening Python wake packets, wake state parsing, wrong-key rejection
+- Beacon parser: new 6-field beacon, old 3-field and 4-field beacons, helper port 0, bad beacons
+- Wake-on-LAN magic packet: 102 bytes, 6 x 0xFF then the MAC 16 times
 
 This proves the two implementations speak the same wire protocol and that the
 e2e clock math is right. Android framework behavior is covered by the emulator
@@ -114,6 +118,21 @@ rig below.
    high-frame-rate camera.
 7. **Hardware encoding**: no NVENC / Quick Sync / VideoToolbox here; all numbers
    are software libx264 on 2 vCPU.
+
+## Wake manual checklist (issue #9)
+
+Run on real hardware. Record the date, phone, laptop, network and what you
+saw. Do not commit real MAC addresses, IP addresses or pairing codes.
+
+| Check | How | Result |
+|---|---|---|
+| LAN wake, host stopped | Laptop unlocked, host stopped, helper running. Tap **Wake laptop** on Wi-Fi. Expect: "Waking the laptop...", "Laptop is starting...", host starts, app connects and shows video. | pending |
+| LAN wake, host already running | Host and helper running. Tap **Wake laptop**. Expect: "Laptop is awake and ready. Connecting..." and the session opens. | pending |
+| Tailscale wake | Phone and laptop on the same tailnet, host stopped, Tailscale address filled. Tap **Wake laptop**. Expect the request reaches the helper over the tailnet and the host starts. | pending |
+| Sleep: LAN magic packet | Laptop in sleep (S3), phone on the same Wi-Fi, LAN fallback checkbox on. Tap **Wake laptop**. Expect: helper times out after 20 s, the app notes that a LAN packet was sent, and the laptop wakes. Note: this does not work over Tailscale or from a full shutdown. | pending |
+| Firewall scope | From outside the allowed ranges, UDP 47822 gets no reply. On the laptop `Get-NetFirewallRule -DisplayName "RemoteControl wake helper"` shows `LocalSubnet`, `100.64.0.0/10`, `fd7a:115c:a1e0::/48`. | pending |
+| Bad code and replayed packet | Wrong code: no ACK, app stops after 20 s. Same sealed packet sent again after 20 minutes (or with a new plaintext under the same nonce): dropped without a reply. Helper counters `dropped` go up, `hosts_started` stays the same. | pending |
+| Setup script on a fresh PC | Run `scripts/setup_windows.ps1`; check the rules, helper on/off question, WOL check output and Startup shortcut. | pending |
 
 ## How the numbers are measured
 

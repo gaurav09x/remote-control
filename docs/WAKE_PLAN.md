@@ -1,6 +1,7 @@
 # Wake-on-LAN plan (v0.7.0)
 
-Status: **proposed, not implemented.** Target release: `0.7.0`.
+Status: **implemented in 0.7.0.** Work items 1-8 are merged or in review.
+(Phase 2 relay is not part of 0.7.0.)
 
 Goal: a **Wake laptop** button in the Android app that starts the host on the
 laptop. It must work on the local network (LAN) and over Tailscale, and it

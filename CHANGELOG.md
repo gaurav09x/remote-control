@@ -2,15 +2,65 @@
 
 ## 0.7.0 — unreleased
 
-Wake-on-LAN work in progress.
+Wake-on-LAN: start the host from the phone over LAN or Tailscale, plus an
+optional LAN magic packet for sleep and hibernate.
+
+### Protocol and host
 
 - **Wake test vectors and Kotlin parity tests:** `agent/tools/gen_vectors.py`
   now also writes the wake keys, a sealed `T_WAKE` and a sealed `T_WAKE_ACK`.
   `Crypto.kt` gains `hkdfWake`, `Protocol.kt` gains the wake payload helpers
   (`packWake`, `unpackWake`, `packWakeAck`, `unpackWakeAck`) and
   `WakeChannel`. `ProtocolVectorsTest.kt` opens the Python-sealed wake packets,
-  parses them and seals byte-identical ones from the same inputs (17 JVM tests
-  total).
+  parses them and seals byte-identical ones from the same inputs (17 tests).
+- **Beacon and pairing output:** the LAN beacon is now
+  `RC1 <host_id> <port> <hostname> <mac> <helper_port>`. `mac` is 12 lowercase
+  hex characters; `helper_port` is 47822, or `0` when the helper is off. Old
+  3-field and 4-field beacons still parse (`agent/remotecontrol/beacon.py`).
+  `python -m remotecontrol pairing` and the host PAIRING line print `mac` and
+  `helper_port`; host gains `--helper-port` and `--no-helper`. The MAC is LAN
+  data only and is never sent in wake packets.
+
+### Android 0.7.0
+
+- **Wake laptop button** on the main screen (`WakeClient.kt`). It sends the
+  sealed `T_WAKE` every 1 s with the same bytes for up to 20 s, then asks
+  again every second while the host is starting until it reports RUNNING,
+  and connects. The screen shows plain messages: waking, laptop is starting,
+  laptop is awake, could not reach the laptop.
+- **Tailscale address field** (optional): the wake request and connection go
+  to this address if set, else to the laptop address field, on the helper
+  port.
+- **Saved wake fields:** `PairingStore` also saves the MAC, helper port,
+  Tailscale address and LAN fallback option, encrypted like the other fields.
+  Old saved data loads with safe defaults.
+- **LAN fallback (off by default):** when there is no ACK within 20 s, the
+  phone is on Wi-Fi, a MAC is saved and the checkbox is on, the app sends 3
+  magic packets to `255.255.255.255:9` and notes that this works only from
+  sleep or hibernate. No new permission.
+- **Beacon discovery** reads the MAC and helper port from the new fields and
+  still works with old beacons (`Beacon.kt`).
+
+### Setup script and docs
+
+- **Setup script:** adds an inbound UDP 47822 rule and limits both UDP 47800
+  and 47822 to `LocalSubnet`, `100.64.0.0/10` and `fd7a:115c:a1e0::/48`.
+  Setup asks whether to start the wake helper; `-NoHelper` turns it off and
+  removes the helper rule. The Startup launcher starts the host and the
+  helper (helper is a normal user process, no service, no admin rights).
+  The script checks `powercfg /a` and `wake_armed` and prints the steps to
+  enable Wake-on-LAN. README, PROTOCOL, ARCHITECTURE, SECURITY and TESTING
+  describe the wake flow and its limits. Python version 0.7.0, Android
+  versionName 0.7.0 / versionCode 8.
+
+### Verified
+
+- Python: 103 tests pass (1 skip on Windows), including 8 beacon tests.
+- Android: `assembleDebug testDebugUnitTest` passes with 23 JVM tests
+  (17 protocol parity tests and 6 beacon/magic-packet tests).
+- `scripts/setup_windows.ps1` parses without errors.
+- Phone checks (LAN wake, Tailscale wake, sleep, firewall) are recorded in
+  `docs/TESTING.md`.
 
 ## 0.6.1 — 2026-12-25
 
