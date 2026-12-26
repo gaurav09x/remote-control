@@ -35,7 +35,8 @@ cursor echo         -->UDP cursor-------> stats
 - Video, input and control share one UDP port and are each encrypted.
 - Incomplete frames are dropped, not queued. The phone asks for a new keyframe
   when it sees a gap.
-- If something is not working, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+If something is not working, see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
   [docs/PROTOCOL.md](docs/PROTOCOL.md) for details.
