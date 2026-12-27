@@ -26,6 +26,84 @@
 - Locking the host, switching user, or a secure desktop prompt can blank the captured screen. Unlock the host and reconnect.
 - Try disconnecting and reconnecting so capture starts again.
 
+## Host or helper stops often
+
+The Startup shortcut starts the host and the wake helper at login. It does not
+restart them if they stop. The most common cause is that Windows went to sleep,
+or that nobody logged in to Windows. Use the two optional steps below if the
+host or the helper stops often while the laptop is on.
+
+Do not use the Startup shortcut and a logon task together. Pick one. The host
+allows only one copy, so a second start exits at once, but the logs then show
+repeated "another host is already running" lines. If you add a logon task,
+delete `RemoteControl host.lnk` from your Startup folder first.
+
+### Keep the laptop awake on AC power
+
+Run these two commands in an Administrator PowerShell. They stop Windows from
+sleeping or hibernating while the laptop is on AC power:
+
+```powershell
+powercfg /change standby-timeout-ac 0
+powercfg /change hibernate-timeout-ac 0
+```
+
+To set the sleep timeout back, run `powercfg /change standby-timeout-ac 30`
+(or the number of minutes you want). The host also keeps the laptop awake while
+it runs. The helper does not, unless you start it with `--keep-awake`.
+
+Check the current values with:
+
+```powershell
+powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE
+powercfg /query SCHEME_CURRENT SUB_SLEEP HIBERNATEIDLE
+```
+
+### Add a watchdog task (optional)
+
+The watchdog is the script `scripts/watchdog.ps1` in this repository. It runs
+every 5 minutes, checks UDP 47800 (host) and UDP 47822 (helper), and starts
+`scripts/host_hidden.vbs` (the same launcher the Startup shortcut uses) if
+either one is down. It finds the repository from its own path, so do not copy
+it. It needs no admin rights and runs only while you are logged in.
+
+The easy way: run `scripts/setup_windows.ps1` as Administrator and answer `y`
+to "Add the watchdog task and stop AC sleep?". This adds the task and sets the
+AC sleep timeouts in one step. The manual way is below.
+
+1. Open a normal PowerShell in the repository folder and register the task:
+
+   ```powershell
+   $wd = (Resolve-Path scripts\watchdog.ps1).Path
+   schtasks /Create /TN "RemoteControl watchdog" /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$wd`"" /SC MINUTE /MO 5 /RL LIMITED /F
+   ```
+
+   The task runs only while you are logged in. If you move the repository,
+   run this command again from the new folder.
+
+2. Test it: stop the host, wait up to 5 minutes, and check the ports. The task
+   writes each restart to `%LOCALAPPDATA%\RemoteControl\watchdog.log`.
+
+   ```powershell
+   Get-NetUDPEndpoint -LocalPort 47800,47822 | Select-Object LocalPort, OwningProcess
+   Get-Content (Join-Path $env:LOCALAPPDATA 'RemoteControl\watchdog.log') -Tail 5
+   ```
+
+To remove the task:
+
+```powershell
+schtasks /Delete /TN "RemoteControl watchdog" /F
+```
+
+### What these steps do not fix
+
+- The helper and the watchdog need Windows running and a logged-in user. None
+  of them runs at the Windows login screen or after a full shutdown.
+- The watchdog checks every 5 minutes, so the host can be down for up to about
+  5 minutes after a stop.
+- On battery power, Windows still sleeps if a timeout is set. Wake then works
+  only from sleep on the same Wi-Fi with Wake-on-LAN, not over Tailscale.
+
 ## The host will not wake from sleep
 
 - Waking works through the small wake helper on the host. Check the helper is installed and running, and restart it if it has stopped.

@@ -176,6 +176,12 @@ them):
 The host binds to `127.0.0.1` by default. Always pass `--bind 0.0.0.0` when
 the phone connects over the network. The included Startup shortcut does this.
 
+The Startup shortcut starts the host and the helper at login, but it does not
+restart them if they stop. To keep the host running, see
+[Keep the laptop awake and add a watchdog](docs/TROUBLESHOOTING.md#host-or-helper-stops-often)
+in the troubleshooting guide. Do not use the Startup shortcut and a logon task
+together. Pick one.
+
 Pairing data, the instance lock file and the host log live in
 `%LOCALAPPDATA%\RemoteControl`.
 
@@ -346,6 +352,7 @@ Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 | Wake helper does not answer after a helper port change | A running helper without `--port` moves to the saved `helper_port` within a second. If you started it with `helper --port N`, it stays on N; restart it without `--port`. `helper_port` `0` means helper off: run `pairing --helper-port 47822`. |
 | Host exits at once | Another host is already running. The instance lock allows one host per user. |
 | Host does not start after login | Check `%LOCALAPPDATA%\RemoteControl\host.log`. Run `scripts/setup_windows.ps1` again to rebuild the Startup shortcut and the Python environment. |
+| Host or helper stops while the laptop is on | Windows may be sleeping, or the host or helper may have stopped. See [Host or helper stops often](docs/TROUBLESHOOTING.md#host-or-helper-stops-often) for AC power settings and the optional watchdog task. |
 | No video, black screen | Use the High preset, check `%LOCALAPPDATA%\RemoteControl\host.log`, and make sure the phone is on 5 GHz Wi-Fi for best results. |
 
 ## Documentation
