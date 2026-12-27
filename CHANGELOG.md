@@ -67,6 +67,9 @@ optional LAN magic packet for sleep and hibernate.
   enable Wake-on-LAN. README, PROTOCOL, ARCHITECTURE, SECURITY and TESTING
   describe the wake flow and its limits. Python version 0.7.0, Android
   versionName 0.7.0 / versionCode 8.
+- **Testing docs:** the README shows the current number of Python tests (114).
+  `docs/TESTING.md` has an updated "What is NOT tested" list and normal line
+  endings.
 
 ### Verified
 
