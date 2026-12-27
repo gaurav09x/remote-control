@@ -105,6 +105,38 @@ $Lnk.WorkingDirectory = $Root
 $Lnk.Save()
 Write-Host "Auto-start shortcut created in the Startup folder (host and helper)."
 
+# 5b. Optional: watchdog task and AC sleep (default off)
+# The watchdog restarts the host and helper if they stop. It runs every 5 minutes
+# and needs no admin rights. Stopping AC sleep needs an Administrator shell.
+$Watchdog = Join-Path $Root "scripts\watchdog.ps1"
+if (Test-Path $Watchdog) {
+    $answer = Read-Host "Add the watchdog task and stop AC sleep? Restarts the host if it stops. [y/N]"
+    if ($answer -match "^(y|yes)$") {
+        try {
+            schtasks /Create /TN "RemoteControl watchdog" /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Watchdog`"" /SC MINUTE /MO 5 /RL LIMITED /F | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "Watchdog task added: runs every 5 minutes, log at $DataDir\watchdog.log."
+            } else {
+                Write-Host "Could not add the watchdog task. See docs\TROUBLESHOOTING.md to add it by hand."
+            }
+        } catch {
+            Write-Host "Could not add the watchdog task. See docs\TROUBLESHOOTING.md to add it by hand."
+        }
+        $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        if ($isAdmin) {
+            powercfg /change standby-timeout-ac 0
+            powercfg /change hibernate-timeout-ac 0
+            Write-Host "AC sleep and hibernate set to never."
+        } else {
+            Write-Host "Not Administrator, so AC sleep was not changed. To stop AC sleep, run in an Administrator PowerShell:"
+            Write-Host "  powercfg /change standby-timeout-ac 0"
+            Write-Host "  powercfg /change hibernate-timeout-ac 0"
+        }
+    } else {
+        Write-Host "Watchdog task and AC sleep setting: skipped (default off)."
+    }
+}
+
 # 6. Tailscale (optional, for use outside the home network)
 if (-not (Get-Command tailscale -ErrorAction SilentlyContinue)) {
     Write-Host "Tailscale not installed. To enable remote access outside your home network, install it from https://tailscale.com/download or run: winget install Tailscale.Tailscale"
