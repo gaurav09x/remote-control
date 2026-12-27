@@ -61,69 +61,27 @@ powercfg /query SCHEME_CURRENT SUB_SLEEP HIBERNATEIDLE
 
 ### Add a watchdog task (optional)
 
-The watchdog is a small PowerShell script that runs every 5 minutes. It checks
-UDP 47800 (host) and UDP 47822 (helper). If either is missing, it starts
-`scripts\host_hidden.vbs`, the same launcher the Startup shortcut uses. It
-needs no admin rights. It runs only while you are logged in.
+The watchdog is the script `scripts/watchdog.ps1` in this repository. It runs
+every 5 minutes, checks UDP 47800 (host) and UDP 47822 (helper), and starts
+`scripts/host_hidden.vbs` (the same launcher the Startup shortcut uses) if
+either one is down. It finds the repository from its own path, so do not copy
+it. It needs no admin rights and runs only while you are logged in.
 
-1. Save this script as `%LOCALAPPDATA%\RemoteControl\watchdog.ps1`.
-   Change `$root` if the repository is not in `E:\remote-control`.
+The easy way: run `scripts/setup_windows.ps1` as Administrator and answer `y`
+to "Add the watchdog task and stop AC sleep?". This adds the task and sets the
+AC sleep timeouts in one step. The manual way is below.
 
-   ```powershell
-   # Watchdog: keep the remote-control host (UDP 47800) and wake helper (UDP 47822) alive.
-   $ErrorActionPreference = 'SilentlyContinue'
-   $log = Join-Path $PSScriptRoot 'watchdog.log'
-   function Write-Log([string]$msg) {
-       $line = "{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
-       Add-Content -Path $log -Value $line -Encoding ASCII
-   }
-   # Keep the log small: rotate at 512 KB.
-   if ((Test-Path $log) -and ((Get-Item $log).Length -gt 524288)) {
-       Move-Item -Path $log -Destination ($log + '.1') -Force
-   }
-
-   $root = 'E:\remote-control'
-   if (-not (Test-Path "$root\scripts\host_hidden.vbs")) {
-       Write-Log "root missing at $root; skipping"
-       exit 0
-   }
-
-   $listen = @(Get-NetUDPEndpoint -LocalPort 47800,47822 -ErrorAction SilentlyContinue |
-       Select-Object -ExpandProperty LocalPort -Unique)
-   $hostUp = $listen -contains 47800
-   $helperUp = $listen -contains 47822
-   if ($hostUp -and $helperUp) {
-       exit 0
-   }
-
-   $why = @()
-   if (-not $hostUp)   { $why += 'host(47800) down' }
-   if (-not $helperUp) { $why += 'helper(47822) down' }
-   Write-Log ("restart needed: " + ($why -join ', '))
-
-   # Win32_Process.Create detaches the new process, so it survives when this task ends.
-   $cmd = 'wscript.exe "' + $root + '\scripts\host_hidden.vbs"'
-   $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd }
-   Write-Log ("launch result: ReturnValue=" + $res.ReturnValue + " pid=" + $res.ProcessId)
-
-   $after = @()
-   for ($i = 0; $i -lt 15; $i++) {
-       Start-Sleep -Seconds 1
-       $after = @(Get-NetUDPEndpoint -LocalPort 47800,47822 -ErrorAction SilentlyContinue |
-           Select-Object -ExpandProperty LocalPort -Unique)
-       if (($after -contains 47800) -and ($after -contains 47822)) { break }
-   }
-   Write-Log ("after start listening: " + (($after | Sort-Object) -join ','))
-   ```
-
-2. Register the task in a normal PowerShell (no admin needed):
+1. Open a normal PowerShell in the repository folder and register the task:
 
    ```powershell
-   $wd = Join-Path $env:LOCALAPPDATA 'RemoteControl\watchdog.ps1'
+   $wd = (Resolve-Path scripts\watchdog.ps1).Path
    schtasks /Create /TN "RemoteControl watchdog" /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$wd`"" /SC MINUTE /MO 5 /RL LIMITED /F
    ```
 
-3. Test it: stop the host, wait up to 5 minutes, and check the ports. The task
+   The task runs only while you are logged in. If you move the repository,
+   run this command again from the new folder.
+
+2. Test it: stop the host, wait up to 5 minutes, and check the ports. The task
    writes each restart to `%LOCALAPPDATA%\RemoteControl\watchdog.log`.
 
    ```powershell
