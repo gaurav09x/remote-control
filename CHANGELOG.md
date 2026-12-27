@@ -20,6 +20,12 @@ optional LAN magic packet for sleep and hibernate.
   `python -m remotecontrol pairing` and the host PAIRING line print `mac` and
   `helper_port`; host gains `--helper-port` and `--no-helper`. The MAC is LAN
   data only and is never sent in wake packets.
+- **Live helper port switch:** `pairing --helper-port N` now saves
+  `helper_port` in `pairing.json` (default 47822, 0 = helper off);
+  `pairing --no-helper` saves 0. A running host updates its LAN beacon and a
+  running helper moves to the new port within about one second, without a
+  restart. Saved 0 keeps the current helper socket. An explicit
+  `helper --port N` or `host --helper-port N` stays fixed.
 
 ### Android 0.7.0
 
@@ -55,7 +61,7 @@ optional LAN magic packet for sleep and hibernate.
 
 ### Verified
 
-- Python: 103 tests pass (1 skip on Windows), including 8 beacon tests.
+- Python: 114 tests pass (1 skip on Windows), including 12 beacon tests.
 - Android: `assembleDebug testDebugUnitTest` passes with 23 JVM tests
   (17 protocol parity tests and 6 beacon/magic-packet tests).
 - `scripts/setup_windows.ps1` parses without errors.

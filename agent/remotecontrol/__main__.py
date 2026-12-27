@@ -1,7 +1,7 @@
 """Command line entry points.
 
     python -m remotecontrol host   --port 47800 --fps 60 --width 1280 --height 720
-    python -m remotecontrol pairing [--rotate]
+    python -m remotecontrol pairing [--rotate] [--helper-port N]
     python -m remotecontrol client --host 127.0.0.1 --port 47800 --code 123456 --host-id <hex>
     python -m remotecontrol relay  --port 47801
     python -m remotecontrol helper [--keep-awake]
@@ -23,6 +23,7 @@ from .pairing import (
     default_pairing_path,
     load_or_create_pairing,
     rotate_code,
+    set_helper_port,
     sync_pairing,
 )
 from .relay import RelayServer
@@ -150,18 +151,30 @@ def cmd_client(args) -> int:
 
 
 def cmd_pairing(args) -> int:
+    wanted_port = 0 if args.no_helper else args.helper_port
+    if args.no_helper and args.helper_port is not None:
+        print("[pairing] use --helper-port N or --no-helper, not both", flush=True)
+        return 2
+    if wanted_port is not None and not 0 <= wanted_port <= 65535:
+        print("[pairing] --helper-port must be 0..65535 (0 = helper off)", flush=True)
+        return 2
     if args.rotate:
         info = rotate_code()
         print("[pairing] new code saved; a running host switches to it within a second")
     else:
         info = load_or_create_pairing()
-    # MAC and helper port are manual-entry helpers for the wake screen. They
-    # are not secrets and are not stored in pairing.json.
-    shown = {
-        **info,
-        "mac": lan_mac(),
-        "helper_port": 0 if args.no_helper else args.helper_port,
-    }
+    if wanted_port is not None:
+        info = set_helper_port(wanted_port)
+        note = "helper off" if wanted_port == 0 else f"helper port {wanted_port}"
+        print(
+            f"[pairing] saved: {note}; a running host and helper switch to it "
+            "within a second, without a restart",
+            flush=True,
+        )
+    # The MAC is LAN data for the wake feature, shown for manual entry in the
+    # phone. It is not a secret and is not stored in pairing.json. The saved
+    # helper_port is stored there, so the host and helper can follow it.
+    shown = {**info, "mac": lan_mac()}
     print("PAIRING", json.dumps(shown), flush=True)
     print(f"[pairing] file: {default_pairing_path()}", flush=True)
     print(
@@ -175,11 +188,29 @@ def cmd_helper(args) -> int:
     from .wake import WakeHelper
 
     pairing_path = default_pairing_path()
+    port = args.port
+    if port is not None and not 1 <= port <= 65535:
+        print("[helper] --port must be 1..65535", flush=True)
+        return 2
+    if port is None:
+        # Follow the helper_port saved in pairing.json, like the host beacon.
+        # port=None lets the running helper follow later changes too.
+        saved_port = load_or_create_pairing(pairing_path)["helper_port"]
+        if saved_port == 0:
+            print(
+                "[helper] helper is off (helper_port 0 in pairing.json); not starting",
+                flush=True,
+            )
+            print(
+                "[helper] turn it on with: python -m remotecontrol pairing --helper-port 47822",
+                flush=True,
+            )
+            return 2
     lock = acquire_instance_lock(pairing_path.with_name("helper.lock"))
     if lock is None:
         print("[helper] another helper is already running; exiting", flush=True)
         return 3
-    helper = WakeHelper(bind=args.bind, port=args.port, pairing_path=str(pairing_path))
+    helper = WakeHelper(bind=args.bind, port=port, pairing_path=str(pairing_path))
     keep_awake = False
     if args.keep_awake:
         keep_awake = _set_keep_awake(True)
@@ -245,15 +276,15 @@ def build_parser() -> argparse.ArgumentParser:
     h.add_argument("--no-keep-awake", action="store_true", help="do not block laptop sleep")
     h.add_argument("--lan-beacon", dest="lan_beacon", action="store_true", default=True, help="broadcast a LAN beacon so the phone can find this laptop")
     h.add_argument("--no-lan-beacon", dest="lan_beacon", action="store_false", help="disable the LAN beacon")
-    h.add_argument("--helper-port", type=int, default=47822, help="wake helper port shown in the beacon (default 47822)")
-    h.add_argument("--no-helper", action="store_true", help="wake helper is off; the beacon shows helper port 0")
+    h.add_argument("--helper-port", type=int, default=None, help="wake helper port in the LAN beacon; 0 = helper off (default: the saved value, 47822)")
+    h.add_argument("--no-helper", action="store_true", help="wake helper is off for this run; the beacon shows helper port 0")
     h.add_argument("--duration", type=float, default=0.0, help="seconds; 0 = run until stopped")
     h.set_defaults(func=cmd_host)
 
     pr = sub.add_parser("pairing", help="show the saved host id and code; --rotate makes a new code")
     pr.add_argument("--rotate", action="store_true", help="replace the pairing code and keep the host id")
-    pr.add_argument("--helper-port", type=int, default=47822, help="wake helper port to show (default 47822)")
-    pr.add_argument("--no-helper", action="store_true", help="wake helper is off; show helper port 0")
+    pr.add_argument("--helper-port", type=int, default=None, help="save the wake helper port shown to the phone; 0 = helper off (default 47822)")
+    pr.add_argument("--no-helper", action="store_true", help="save helper port 0 (wake helper off)")
     pr.set_defaults(func=cmd_pairing)
 
     c = sub.add_parser("client", help="run the phone-side reference client")
@@ -266,9 +297,9 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--save-frame", default="")
     c.set_defaults(func=cmd_client)
 
-    w = sub.add_parser("helper", help="run the wake helper on UDP 47822")
+    w = sub.add_parser("helper", help="run the wake helper on the saved helper port (UDP 47822 by default)")
     w.add_argument("--bind", default="0.0.0.0")
-    w.add_argument("--port", type=int, default=47822)
+    w.add_argument("--port", type=int, default=None, help="UDP port to listen on, fixed for this run (default: the helper_port saved in pairing.json; 0 there = helper off)")
     w.add_argument("--keep-awake", action="store_true", help="keep the laptop awake while the helper runs")
     w.set_defaults(func=cmd_helper)
 
