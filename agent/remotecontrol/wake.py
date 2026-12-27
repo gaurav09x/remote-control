@@ -16,6 +16,9 @@ Security rules (docs/WAKE_PLAN.md, work item 2):
 - Rate limit: 10 failures in 60 s blocks that IP for 60 s (same as the host).
 - Reuses pairing.json (same code and host id). A rotated code is picked up
   within about one second; the old code stops working at once.
+- The saved helper_port is followed too: `pairing --helper-port N` moves a
+  running helper to port N without a restart. Saved `0` (helper off) keeps
+  the current socket; an explicit `--port` stays fixed.
 """
 from __future__ import annotations
 
@@ -149,7 +152,7 @@ class WakeHelper:
     def __init__(
         self,
         bind: str = "0.0.0.0",
-        port: int = WAKE_HELPER_PORT,
+        port: Optional[int] = None,
         pairing_path: Optional[str] = None,
         is_host_running: Optional[Callable[[], bool]] = None,
         launcher: Optional[Callable[[], int]] = None,
@@ -170,21 +173,16 @@ class WakeHelper:
         self.monotonic = monotonic or time.monotonic
         self.verbose = verbose
 
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        if sys.platform == "win32":
-            # Block another local process from binding the same port.
-            self.sock.setsockopt(
-                socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", -5), 1
-            )
-        else:
-            self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        if sys.platform == "win32" and hasattr(socket, "SIO_UDP_CONNRESET"):
-            try:
-                self.sock.ioctl(socket.SIO_UDP_CONNRESET, False)
-            except OSError:
-                pass
-        self.sock.bind((bind, port))
-        self.sock.settimeout(0.05)
+        # port=None: use the saved helper_port and follow changes to it.
+        # An explicit port (including 0 for an OS-picked test port) stays.
+        self._bind = bind
+        self._helper_port_saved = port is None
+        if port is None:
+            saved = int(info.get("helper_port") or 0)
+            if saved == 0:
+                raise ValueError("helper_port is 0 in pairing.json (helper off)")
+            port = saved
+        self.sock = self._open_socket(port)
         self.address = self.sock.getsockname()
 
         # Nonce cache: nonce -> _Ack, in insertion order (dict keeps it).
@@ -203,6 +201,28 @@ class WakeHelper:
         self.dropped = 0
         self.hosts_started = 0
 
+    def _open_socket(self, port: int) -> socket.socket:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        if sys.platform == "win32":
+            # Block another local process from binding the same port.
+            sock.setsockopt(
+                socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", -5), 1
+            )
+        else:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if sys.platform == "win32" and hasattr(socket, "SIO_UDP_CONNRESET"):
+            try:
+                sock.ioctl(socket.SIO_UDP_CONNRESET, False)
+            except OSError:
+                pass
+        try:
+            sock.bind((self._bind, port))
+            sock.settimeout(0.05)
+        except OSError:
+            sock.close()
+            raise
+        return sock
+
     def _stat_mtime(self) -> Optional[float]:
         try:
             return self.pairing_path.stat().st_mtime
@@ -210,7 +230,10 @@ class WakeHelper:
             return None
 
     def reload_pairing(self) -> bool:
-        """Pick up a rotated pairing code. True if the code changed."""
+        """Pick up a rotated pairing code or a changed saved helper_port.
+
+        True if the code changed.
+        """
         mtime = self._stat_mtime()
         if mtime is None or mtime == self._pairing_mtime:
             return False
@@ -221,12 +244,41 @@ class WakeHelper:
         self._pairing_mtime = mtime
         if info["host_id"] != self.host_id.hex():
             return False
-        if info["code"] == self.code:
+        changed = False
+        if info["code"] != self.code:
+            self.master = derive_master_key(info["code"], self.host_id)
+            self.code = info["code"]
+            changed = True
+            if self.verbose:
+                print("[helper] pairing code changed; old code no longer works", flush=True)
+        self.follow_helper_port(info["helper_port"])
+        return changed
+
+    def follow_helper_port(self, port: int) -> bool:
+        """Move to the saved helper_port without a restart. True if rebound.
+
+        Only for a helper started without an explicit port: `helper --port N`
+        stays on N. Saved 0 means helper off, so the current socket stays.
+        """
+        if not self._helper_port_saved:
             return False
-        self.master = derive_master_key(info["code"], self.host_id)
-        self.code = info["code"]
+        port = int(port)
+        if not 0 < port <= 65535 or port == self.address[1]:
+            return False
+        try:
+            new_sock = self._open_socket(port)
+        except OSError as exc:
+            if self.verbose:
+                print(f"[helper] cannot listen on helper_port {port}: {exc}", flush=True)
+            return False
+        old, self.sock = self.sock, new_sock
+        self.address = new_sock.getsockname()
+        try:
+            old.close()
+        except OSError:
+            pass
         if self.verbose:
-            print("[helper] pairing code changed; old code no longer works", flush=True)
+            print(f"[helper] now listening on {self.address[0]}:{self.address[1]}", flush=True)
         return True
 
     # -- lifecycle ---------------------------------------------------------
@@ -253,7 +305,11 @@ class WakeHelper:
                 self.reload_pairing()
                 continue
             except OSError:
-                break
+                # stop() closed the socket, or (if another thread rebound it)
+                # self.sock is a newer socket: keep serving on that one.
+                if self._stop.is_set() or self.sock.fileno() == -1:
+                    break
+                continue
             self.reload_pairing()
             try:
                 self.handle_datagram(data, addr)
