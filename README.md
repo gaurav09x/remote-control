@@ -8,7 +8,7 @@ local network or Tailscale.
 ## Features
 
 - **Fast direct touch:** tap, drag, long press (right click), two-finger scroll,
-  zoom (80% to 400%) and pan on the live desktop.
+  zoom (80% to 400%), and pan on the live desktop.
 - **Encrypted transport:** UDP with ChaCha20-Poly1305, a 128-bit pairing token,
   PBKDF2-SHA256 (600,000 rounds) and separate keys per direction.
 - **Easy pairing:** remembered pairing on both sides, plus a LAN beacon so the
