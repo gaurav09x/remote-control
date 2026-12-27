@@ -10,6 +10,7 @@ is a thin adapter and is marked untested in docs/STATUS.md.
 """
 from __future__ import annotations
 
+import sys
 import time
 from abc import ABC, abstractmethod
 from typing import Optional
@@ -69,6 +70,14 @@ class MssCapture(CaptureSource):
     def __init__(self, monitor: int = 0, region: Optional[dict] = None):
         import mss  # type: ignore
 
+        if sys.platform == "win32":
+            # mss copies the screen with BitBlt + CAPTUREBLT on Windows. That hides
+            # and redraws the hardware cursor on every grab, so the cursor blinks
+            # in the stream. Clear the flag so BitBlt copies with SRCCOPY only.
+            from mss.windows import gdi as mss_gdi  # type: ignore
+
+            mss_gdi.CAPTUREBLT = 0
+
         self._sct = mss.mss()
         mon = self._sct.monitors[monitor + 1 if monitor >= 0 else 0]
         self._region = region or {
@@ -126,8 +135,6 @@ def create_capture(
     if backend == "synthetic":
         return SyntheticCapture(width, height)
     if backend == "auto":
-        import sys
-
         if sys.platform == "win32":
             try:
                 return DxgiCapture()
