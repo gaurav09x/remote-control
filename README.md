@@ -119,6 +119,14 @@ and install it on the phone. To build the APK yourself, see
    are not secrets. The `mac` is not stored in `pairing.json`. The saved
    `helper_port` is stored there, so a running host and helper can follow it.
 
+   > **Windows:** the first time you start the host, Windows may show a
+   > firewall prompt. Click **Allow access** for both private and public
+   > networks (or run the setup script from step 1 above, which adds the
+   > firewall rules for you). If you clicked **Cancel**, your phone won't be
+   > able to find your laptop — fix it in **Windows Security > Firewall and
+   > network protection > Allow an app through firewall** and allow the app
+   > on both network types.
+
 2. Open the app on the phone.
 3. Tap **Find laptop on this Wi-Fi** to fill in the address and port from the
    host's beacon. The beacon also carries the laptop MAC and wake helper port,
