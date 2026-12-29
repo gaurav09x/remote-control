@@ -25,7 +25,7 @@
   `T_ROTATE_CODE_RESULT` (0x23). Python tests in `test_pairing.py`.
 
 - **Docs (#93):** note in the README quick start about accepting the Windows
-  firewall prompt (private and public networks) and how to fix it if cancelled.
+  firewall prompt (private networks only) and how to fix it if cancelled.
 
 ## 0.8.0 — 2026-12-28
 
