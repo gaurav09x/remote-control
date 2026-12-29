@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Wayland clipboard (#132):** `WaylandClipboard` in `agent/remotecontrol/clipboard.py` uses `wl-copy` and `wl-paste`. The auto backend selects it when `WAYLAND_DISPLAY` is set on Linux, else it keeps `xclip`. A missing `wl-copy` or `wl-paste` is reported like a missing `xclip`. Tests in `test_clipboard.py`.
 - **Windows pairing file protection (#125):** on Windows, `pairing.json` now stores the code as `code_dpapi`, a base64 DPAPI blob (`CryptProtectData`) for the current user, so the file alone does not show the code. The same user reads it again after a restart. Old files with a plain `code` are still read, and the next save writes the protected form. Linux and macOS keep the owner-only plain file. Tests in `test_pairing.py`.
 - A `Dockerfile` for the relay rendezvous server (Python standard library plus `cryptography` only, UDP 47801) with a small `remotecontrol.relay_main` entry point that avoids the host-only `av`/`numpy` imports, and relay run notes in the README (#131).
 

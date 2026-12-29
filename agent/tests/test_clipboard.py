@@ -1,15 +1,20 @@
 """Clipboard text packets and laptop clipboard backends."""
 from __future__ import annotations
 
+import subprocess
+import sys
 import time
 
 import pytest
 
+from remotecontrol import clipboard as clipboard_mod
 from remotecontrol.clipboard import (
     ClipboardError,
     MemoryClipboard,
     UnavailableClipboard,
+    WaylandClipboard,
     X11Clipboard,
+    create_clipboard,
 )
 from remotecontrol.client import PhoneClient
 from remotecontrol.protocol import (
@@ -70,6 +75,52 @@ def test_missing_xclip_is_reported():
     none = X11Clipboard(tool="")
     with pytest.raises(ClipboardError):
         none.read()
+
+
+def test_missing_wl_clipboard_tools_are_reported():
+    clip = WaylandClipboard(copy_tool="", paste_tool="")
+    with pytest.raises(ClipboardError) as err:
+        clip.read()
+    assert "wl-paste" in str(err.value)
+    with pytest.raises(ClipboardError) as err:
+        clip.write("x")
+    assert "wl-copy" in str(err.value)
+
+
+def test_wayland_clipboard_uses_wl_paste_and_wl_copy(monkeypatch):
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append((args, kwargs))
+        if args[0] == "wl-paste":
+            return subprocess.CompletedProcess(args, 0, b"laptop text", b"")
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    monkeypatch.setattr(clipboard_mod.subprocess, "run", fake_run)
+    clip = WaylandClipboard(copy_tool="wl-copy", paste_tool="wl-paste")
+    assert clip.read() == "laptop text"
+    clip.write("phone \u2713")
+    assert calls[0][0] == ["wl-paste", "--no-newline"]
+    assert calls[1][0] == ["wl-copy"]
+    assert calls[1][1]["input"] == "phone \u2713".encode("utf-8")
+
+
+def test_wayland_empty_clipboard_is_empty_text(monkeypatch):
+    def fake_run(args, **kwargs):
+        return subprocess.CompletedProcess(args, 1, b"", b"")
+
+    monkeypatch.setattr(clipboard_mod.subprocess, "run", fake_run)
+    clip = WaylandClipboard(copy_tool="wl-copy", paste_tool="wl-paste")
+    assert clip.read() == ""
+
+
+def test_auto_backend_selects_wayland_when_wayland_display_is_set(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    assert isinstance(create_clipboard("auto"), WaylandClipboard)
+    assert isinstance(create_clipboard("wayland"), WaylandClipboard)
+    monkeypatch.delenv("WAYLAND_DISPLAY")
+    assert isinstance(create_clipboard("auto"), X11Clipboard)
 
 
 def test_unavailable_clipboard_raises():

@@ -5,7 +5,7 @@ It is short on purpose. The code and the tests are the source of truth.
 
 ## Done
 
-- Python agent and reference phone client, with 202 automated tests.
+- Python agent and reference phone client, with 206 automated tests.
 - Native Android app, with 52 JVM tests. It runs on the Android 11 emulator and on real phones with Android 12 and 14.
 - Windows DXGI capture and SendInput, run on a real Windows 10 laptop.
 - Quality presets, encoder choice, auto-connect and auto-reconnect (v0.6.x).
