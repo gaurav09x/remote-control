@@ -70,6 +70,22 @@ class LinkStatsTest {
     }
 
     @Test
+    fun lastLinkTextShowsPingAndPath() {
+        val before = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            assertEquals("Last session: 23 ms ping, direct path", lastLinkText(23.4, "direct"))
+            assertEquals("Last session: 41 ms ping, relay path", lastLinkText(41.0, "relay"))
+            assertEquals("Last session: 23 ms ping", lastLinkText(23.4, ""))
+            assertEquals("Last session: relay path", lastLinkText(Double.NaN, "relay"))
+            assertEquals("", lastLinkText(Double.NaN, ""))
+            assertEquals("", lastLinkText(-1.0, "unknown"))
+        } finally {
+            Locale.setDefault(before)
+        }
+    }
+
+    @Test
     fun diagnosticsTextHoldsEveryLineOfTheBlock() {
         val before = Locale.getDefault()
         Locale.setDefault(Locale.GERMANY)

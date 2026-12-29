@@ -87,6 +87,8 @@ class MainActivity : Activity() {
             macInput.setText(saved.mac)
             helperPortInput.setText(saved.helperPort.toString())
             lanFallbackCheck.isChecked = saved.lanFallback
+            // Last ping and path of this laptop (#140).
+            showLastLink(saved)
         }
 
         val hasSavedLaptop = laptops.activeLaptop() != null
@@ -209,6 +211,7 @@ class MainActivity : Activity() {
                             statusText.text = "Deleted ${laptopName(current)}. ${laptopName(next)} loaded."
                         } else {
                             nameInput.setText("")
+                            showLastLink(null)
                             statusText.text = "Deleted ${laptopName(current)}."
                         }
                     }
@@ -516,6 +519,7 @@ class MainActivity : Activity() {
         findViewById<EditText>(R.id.relayInput).setText(saved?.relay ?: "")
         findViewById<EditText>(R.id.roomInput).setText(saved?.room ?: "")
         findViewById<CheckBox>(R.id.lanFallbackCheck).isChecked = saved?.lanFallback ?: false
+        showLastLink(saved)
         val statusText = findViewById<TextView>(R.id.statusText)
         statusText.text = "QR code scanned. Connecting..."
         findViewById<Button>(R.id.connectButton).performClick()
@@ -525,6 +529,8 @@ class MainActivity : Activity() {
         super.onStart()
         // The callback says nothing while the phone has no network at all.
         showWifiNote(isOnWifi())
+        // Refresh the last ping and path after a session (#140).
+        showLastLink(PairingStore.loadList(this).activeLaptop())
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             cm.registerDefaultNetworkCallback(networkCallback, Handler(Looper.getMainLooper()))
@@ -547,6 +553,14 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_QR_SCAN = 42
+    }
+
+    /** Show the last ping and path of the given laptop, or hide the line (#140). */
+    private fun showLastLink(saved: Saved?) {
+        val view = findViewById<TextView>(R.id.lastLinkText) ?: return
+        val text = if (saved == null) "" else lastLinkText(saved.lastPingMs, saved.lastPath)
+        view.text = text
+        view.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun showWifiNote(onWifi: Boolean) {

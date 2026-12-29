@@ -88,6 +88,29 @@ class LaptopListTest {
     }
 
     @Test
+    fun updateLastLinkStoresPingAndPath() {
+        val a = pc("A", "aaaaaaaaaaaaaaaa")
+        val b = pc("B", "bbbbbbbbbbbbbbbb", "10.0.0.5")
+        val list = LaptopList().upsert(a).upsert(b)
+        val next = list.updateLastLink(laptopKey(b), 23.4, "relay")
+        val savedB = next.laptops.first { it.hostId == b.hostId }
+        assertEquals(23.4, savedB.lastPingMs, 1e-9)
+        assertEquals("relay", savedB.lastPath)
+        assertTrue(next.laptops.first { it.hostId == a.hostId }.lastPingMs.isNaN())
+        // The last link survives the JSON round trip.
+        val back = LaptopList.fromJson(next.toJson())!!
+        assertEquals(23.4, back.laptops.first { it.hostId == b.hostId }.lastPingMs, 1e-9)
+        assertEquals("relay", back.laptops.first { it.hostId == b.hostId }.lastPath)
+        // Bad values are cleared, not stored.
+        val clean = next.updateLastLink(laptopKey(b), Double.NaN, "bogus")
+        val cleaned = clean.laptops.first { it.hostId == b.hostId }
+        assertTrue(cleaned.lastPingMs.isNaN())
+        assertEquals("", cleaned.lastPath)
+        // An unknown key changes nothing.
+        assertEquals(clean, clean.updateLastLink("nope", 10.0, "direct"))
+    }
+
+    @Test
     fun updateCodeReplacesOnlyTheMatchingLaptop() {
         val a = pc("A", "aaaaaaaaaaaaaaaa")
         val b = pc("B", "bbbbbbbbbbbbbbbb", "10.0.0.5")

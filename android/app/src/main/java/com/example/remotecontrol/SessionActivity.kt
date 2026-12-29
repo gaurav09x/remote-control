@@ -1096,6 +1096,16 @@ class SessionActivity : Activity() {
                 }
                 dragLocked = false
             }
+            // Remember the last ping and path for the main screen (#140).
+            try {
+                val ping = session.numbers().pingMs
+                val path = session.path
+                if (path.isNotEmpty() || !ping.isNaN()) {
+                    val key = hostId.ifBlank { "$host:$port" }
+                    PairingStore.updateLastLink(this, key, ping, path)
+                }
+            } catch (_: Exception) {
+            }
             session.stop()
         }
         stopKeepAlive()

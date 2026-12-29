@@ -19,6 +19,9 @@ data class Saved(
     val lanFallback: Boolean = false,
     val relay: String = "",
     val room: String = "",
+    // Last session numbers for the main screen (#140). NaN = no ping yet.
+    val lastPingMs: Double = Double.NaN,
+    val lastPath: String = "",
 )
 
 /** Stable key for a laptop: the host id when known, else host and port. */
@@ -63,6 +66,19 @@ data class LaptopList(
             copy(laptops = laptops.map { if (laptopKey(it) == key) it.copy(code = code) else it })
         else this
 
+    /** Save the last ping and path of a session (#140). Bad values are cleared. */
+    fun updateLastLink(key: String, pingMs: Double, path: String): LaptopList =
+        if (laptops.any { laptopKey(it) == key })
+            copy(laptops = laptops.map {
+                if (laptopKey(it) == key)
+                    it.copy(
+                        lastPingMs = if (pingMs >= 0.0) pingMs else Double.NaN,
+                        lastPath = if (path == "direct" || path == "relay") path else "",
+                    )
+                else it
+            })
+        else this
+
     fun toJson(): String {
         val arr = JSONArray()
         for (s in laptops) {
@@ -79,6 +95,9 @@ data class LaptopList(
                     put("lanFallback", s.lanFallback)
                     put("relay", s.relay)
                     put("room", s.room)
+                    // org.json refuses NaN, so a missing ping is left out.
+                    if (!s.lastPingMs.isNaN()) put("lastPingMs", s.lastPingMs)
+                    put("lastPath", s.lastPath)
                 }
             )
         }
@@ -116,6 +135,8 @@ data class LaptopList(
                             lanFallback = p.optBoolean("lanFallback", false),
                             relay = p.optString("relay", ""),
                             room = p.optString("room", ""),
+                            lastPingMs = p.optDouble("lastPingMs", Double.NaN),
+                            lastPath = p.optString("lastPath", ""),
                         )
                     )
                 }

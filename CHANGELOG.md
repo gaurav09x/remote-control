@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Last ping and path on the main screen (#140):** after a session ends, the app saves the last ping and the path (`direct` or `relay`) with the saved laptop. The main screen shows one line for the last used laptop, for example `Last session: 23 ms ping, direct path`. The line is hidden when nothing is known yet or the laptop is deleted. New text helpers `lastLinkText()` in `LinkStats.kt`, `updateLastLink()` in `Laptops.kt` and `PairingStore.kt`. JVM tests in `LinkStatsTest.kt` and `LaptopListTest.kt`.
 - A `Dockerfile` for the relay rendezvous server (Python standard library plus `cryptography` only, UDP 47801) with a small `remotecontrol.relay_main` entry point that avoids the host-only `av`/`numpy` imports, and relay run notes in the README (#131).
 
 ### Fixed

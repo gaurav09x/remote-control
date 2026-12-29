@@ -80,6 +80,23 @@ fun summarizeConnection(
     )
 }
 
+/**
+ * One line for the main screen: the last ping and path of the last used laptop
+ * (#140). Empty when nothing is known yet.
+ */
+fun lastLinkText(pingMs: Double, path: String): String {
+    val where = when (path) {
+        "direct" -> "direct path"
+        "relay" -> "relay path"
+        else -> ""
+    }
+    val hasPing = !pingMs.isNaN() && pingMs >= 0.0
+    val ping = if (hasPing) String.format(Locale.US, "%.0f ms ping", pingMs) else ""
+    val parts = listOf(ping, where).filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return ""
+    return "Last session: " + parts.joinToString(", ")
+}
+
 /** One decimal, with a point in every language; "--" for a value not measured yet. */
 fun fmt1(v: Double): String =
     if (v.isNaN()) "--" else String.format(Locale.US, "%.1f", v)
