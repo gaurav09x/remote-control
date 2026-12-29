@@ -359,7 +359,7 @@ docs/                  architecture, protocol and testing notes
 ## Testing
 
 ```bash
-# Python (198 tests: unit, security and loopback end-to-end)
+# Python (202 tests: unit, security and loopback end-to-end)
 cd agent
 ..\.venv\Scripts\python.exe -m pytest        # Windows
 ../.venv/bin/python -m pytest                # Linux and macOS
@@ -383,8 +383,9 @@ Details and limits: [docs/TESTING.md](docs/TESTING.md).
 ## Security
 
 - The host keeps one pairing token in `%LOCALAPPDATA%\RemoteControl\pairing.json`
-  (owner-only on Linux and macOS). Treat the token like a password. Rotate it
-  with `pairing --rotate` if it leaks.
+  (owner-only on Linux and macOS; on Windows the code is protected with user
+  DPAPI). Treat the token like a password. Rotate it with `pairing --rotate`
+  if it leaks.
 - A host started with `--bind 0.0.0.0` is reachable by every device that can
   route to it. Run it only on networks you trust, or over Tailscale.
 - The Windows setup adds inbound UDP 47800 (host) and UDP 47822 (wake helper)

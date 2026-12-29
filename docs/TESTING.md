@@ -48,7 +48,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 | `test_relay.py` | 7 | Register/join address exchange, forwarding both directions, unknown room error |
 | `test_e2e.py` | 6 | Handshake + 2 s stream latency budget, input injection and cursor echo, wrong code rejected, loss recovery via dropping proxy, reconnect with a new session without closing the old one cleanly, clean close stops the host |
 | `test_security.py` | 4 | 128-bit base32 pairing token, PBKDF2 >= 600k rounds and token sensitivity, host strong token by default, failed-pairing IP lockout |
-| `test_pairing.py` | 8 | Saved pairing create/reuse/rotate, corrupt file, host survives client close and applies rotation, explicit code ignores the file, saved `helper_port` kept on rotate |
+| `test_pairing.py` | 12 | Saved pairing create/reuse/rotate, corrupt file, host survives client close and applies rotation, explicit code ignores the file, saved `helper_port` kept on rotate, DPAPI format with a fake protector, old plain file still reads, bad blob rejected, real Windows DPAPI roundtrip (#125) |
 | `test_features_060.py` | 8 | Encoder auto selection and fallback, quality preset changes fps and bitrate, instance lock, keep-awake, LAN beacon |
 | `test_beacon.py` | 12 | New 6-field beacon format, helper port 0, MAC validation (fake MAC), old 3-field and 4-field beacons still parse, bad beacons rejected, host pairing info, actual beacon broadcast on UDP 47821, `pairing` CLI prints MAC and helper port, `pairing --helper-port` saves it and rejects a bad value, host uses the saved `helper_port`, a running host follows a saved change without a restart and rebuilds the beacon with the new port |
 | `test_wake_protocol.py` | 13 | Wake packet types and payloads (24 / 18 bytes, all three states), bad payload rejection, wake keys domain separated from video/input keys, `T_WAKE` and `T_WAKE_ACK` seal/open roundtrip, tamper rejection (body and header), wrong code / direction / session rejected, wake key does not open a live session packet, retry resends the same sealed bytes |
@@ -65,7 +65,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 | `test_power.py` | 5 | Power action payload round-trip, unsupported-system handling, Windows action failure reporting, phone command reaching the host and host failure status |
 | `test_smoke.py` | 1 | Host CLI streams frames to a loopback client (smoke test) |
 
-Total: 198 tests. One test skips on Windows (the non-Windows injector guard).
+Total: 202 tests. One test skips on Windows (the non-Windows injector guard).
 
 ### End-to-end tests over real loopback UDP
 
