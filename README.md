@@ -4,6 +4,9 @@ Low-latency remote control of a Windows PC from an Android phone over your
 local network or Tailscale.
 
 [![CI](https://github.com/gaurav09x/remote-control/actions/workflows/ci.yml/badge.svg)](https://github.com/gaurav09x/remote-control/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/gaurav09x/remote-control?style=social)](https://github.com/gaurav09x/remote-control/stargazers)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 ![Drag a text selection on the Windows desktop from an Android phone](docs/images/demo.gif)
 
