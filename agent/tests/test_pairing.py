@@ -1,9 +1,15 @@
 """Saved pairing: reuse across restarts, rotation, reconnect after close."""
 from __future__ import annotations
 
+import base64
+import json
 import os
+import sys
 import time
 
+import pytest
+
+from remotecontrol import pairing as pairing_mod
 from remotecontrol.client import PhoneClient
 from remotecontrol.host import Host, HostConfig
 from remotecontrol.pairing import (
@@ -152,6 +158,60 @@ def test_explicit_code_ignores_pairing_file(tmp_path):
         assert not p.exists()
     finally:
         h.stop()
+
+
+def test_dpapi_format_hides_plain_code(tmp_path, monkeypatch):
+    # Fake the protector so the file format is tested on every platform.
+    monkeypatch.setattr(
+        pairing_mod,
+        "_protect_code",
+        lambda code: base64.b64encode(code.encode("utf-8")).decode("ascii"),
+    )
+    monkeypatch.setattr(
+        pairing_mod,
+        "_unprotect_code",
+        lambda blob: base64.b64decode(blob.encode("ascii")).decode("utf-8"),
+    )
+    p = tmp_path / "pairing.json"
+    info = save_pairing("0011223344556677", "a" * 26, p)
+    raw = json.loads(p.read_text("utf-8"))
+    assert raw["version"] == 2
+    assert "code" not in raw and "code_dpapi" in raw
+    assert "a" * 26 not in p.read_text("utf-8")
+    assert read_pairing(p) == info
+    # A new save still reads the old protected code.
+    rotated = rotate_code(p)
+    assert rotated["code"] != info["code"] and read_pairing(p) == rotated
+
+
+def test_old_plain_code_file_still_reads(tmp_path):
+    p = tmp_path / "pairing.json"
+    p.write_text(json.dumps({
+        "version": 1,
+        "host_id": "0011223344556677",
+        "code": "b" * 26,
+        "helper_port": 47822,
+    }), encoding="utf-8")
+    info = read_pairing(p)
+    assert info is not None and info["code"] == "b" * 26
+
+
+def test_bad_dpapi_blob_is_rejected(tmp_path, monkeypatch):
+    monkeypatch.setattr(pairing_mod, "_protect_code", lambda code: "not-base64!")
+    p = tmp_path / "pairing.json"
+    save_pairing("0011223344556677", "a" * 26, p)
+    assert read_pairing(p) is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="DPAPI needs Windows")
+def test_windows_dpapi_roundtrip(tmp_path):
+    p = tmp_path / "pairing.json"
+    info = save_pairing("0011223344556677", "c" * 26, p)
+    text = p.read_text("utf-8")
+    assert "code_dpapi" in text
+    assert "c" * 26 not in text
+    assert read_pairing(p) == info
+    assert rotate_code(p)["host_id"] == info["host_id"]
 
 
 def test_helper_port_is_saved_and_kept_on_rotate(tmp_path):

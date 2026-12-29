@@ -16,9 +16,17 @@ closes the current session, and accepts only the new code from then on.
 The file also stores the wake helper port (`helper_port`): 47822 by default,
 0 when the helper is off. `pairing --helper-port N` changes it; a running
 host and helper pick up the change within about one second.
+
+On Windows the code is stored as `code_dpapi`: a base64 DPAPI blob made with
+`CryptProtectData` for the current user, so the file alone does not show the
+code. Only the same Windows user can read it again. Old files with a plain
+`code` are still read. Other systems keep the plain `code` in the owner-only
+file.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 import stat
@@ -73,14 +81,90 @@ def _validate(host_id: str, code: str, helper_port=None) -> dict:
     return {"host_id": host_id, "code": code, "helper_port": port}
 
 
+def _dpapi_call(protect: bool, data: bytes) -> bytes:
+    """Call Windows DPAPI for this user. Raises OSError on failure."""
+    if sys.platform != "win32":
+        raise OSError("DPAPI is only available on Windows")
+    import ctypes
+    from ctypes import wintypes
+
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [
+            ("cbData", wintypes.DWORD),
+            ("pbData", ctypes.POINTER(ctypes.c_char)),
+        ]
+
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    fn = crypt32.CryptProtectData if protect else crypt32.CryptUnprotectData
+    fn.argtypes = [
+        ctypes.POINTER(DATA_BLOB),
+        wintypes.LPCWSTR,
+        ctypes.POINTER(DATA_BLOB),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(DATA_BLOB),
+    ]
+    fn.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    buf = ctypes.create_string_buffer(data, len(data))
+    in_blob = DATA_BLOB(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    out_blob = DATA_BLOB()
+    description = "RemoteControl pairing code" if protect else None
+    ok = fn(
+        ctypes.byref(in_blob),
+        description,
+        None,
+        None,
+        None,
+        0x01,  # CRYPTPROTECT_UI_FORBIDDEN
+        ctypes.byref(out_blob),
+    )
+    if not ok:
+        raise OSError(ctypes.get_last_error(), "DPAPI call failed")
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+
+
+def _protect_code(code: str) -> Optional[str]:
+    """Return the base64 DPAPI blob for the code, or None if not protected."""
+    if sys.platform != "win32":
+        return None
+    try:
+        blob = _dpapi_call(True, code.encode("utf-8"))
+    except OSError:
+        # Keep pairing working even if DPAPI fails.
+        return None
+    return base64.b64encode(blob).decode("ascii")
+
+
+def _unprotect_code(blob: str) -> str:
+    """Decrypt a base64 DPAPI blob back to the code. Raises ValueError."""
+    if sys.platform != "win32":
+        raise ValueError("code_dpapi needs Windows")
+    try:
+        raw = base64.b64decode(blob.encode("ascii"), validate=True)
+        return _dpapi_call(False, raw).decode("utf-8")
+    except (binascii.Error, OSError, UnicodeDecodeError) as exc:
+        raise ValueError("cannot decrypt code_dpapi") from exc
+
+
 def read_pairing(path: Optional[Path] = None) -> Optional[dict]:
     """Return the saved pairing, or None if the file is missing or invalid."""
     p = Path(path) if path is not None else default_pairing_path()
     try:
         data = json.loads(p.read_text("utf-8"))
+        code = data.get("code")
+        if code is None and data.get("code_dpapi") is not None:
+            code = _unprotect_code(str(data["code_dpapi"]))
         return _validate(
             str(data.get("host_id", "")),
-            str(data.get("code", "")),
+            str(code or ""),
             data.get("helper_port"),
         )
     except (OSError, ValueError):
@@ -101,7 +185,17 @@ def save_pairing(
         port = old["helper_port"] if old else WAKE_HELPER_PORT
     info = _validate(host_id, code, port)
     p.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps({"version": 1, **info}, indent=2) + "\n"
+    record = {
+        "version": 2,
+        "host_id": info["host_id"],
+        "helper_port": info["helper_port"],
+    }
+    protected = _protect_code(info["code"])
+    if protected is not None:
+        record["code_dpapi"] = protected
+    else:
+        record["code"] = info["code"]
+    payload = json.dumps(record, indent=2) + "\n"
     tmp = p.with_name(p.name + ".tmp")
     # Create the temp file with owner-only permissions where the OS allows it.
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
