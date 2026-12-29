@@ -8,6 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Properties
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * Cross-language parity tests against vectors produced by the Python reference
@@ -125,6 +127,20 @@ class ProtocolVectorsTest {
     @Test
     fun masterKeyMatchesPython() {
         assertEquals(hexString("master"), master.toHex())
+    }
+
+    @Test
+    fun relayRoomAuthMatchesProtocol() {
+        val relayMac = Mac.getInstance("HmacSHA256")
+        relayMac.init(SecretKeySpec(master, "HmacSHA256"))
+        val relayKey = relayMac.doFinal("rc-relay-v1".toByteArray(Charsets.US_ASCII))
+        val roomMac = Mac.getInstance("HmacSHA256")
+        roomMac.init(SecretKeySpec(relayKey, "HmacSHA256"))
+        val expected = roomMac.doFinal(
+            "rc-relay-room-v1|ROOM42".toByteArray(Charsets.UTF_8)
+        ).joinToString("") { "%02x".format(it) }
+        assertEquals(relayKey.toHex(), Crypto.relayKey(master).toHex())
+        assertEquals(expected, Crypto.relayRoomAuth(master, "ROOM42"))
     }
 
     @Test

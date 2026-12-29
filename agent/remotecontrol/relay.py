@@ -13,11 +13,15 @@ direct path (hole punching). If direct fails, either side can keep sending
 datagrams to the relay: the relay forwards datagrams that are not JSON
 control messages to the paired peer.
 
-This is a prototype. Room codes are not authenticated here; the session
-crypto in crypto.py protects the payload end to end either way.
+`auth` is an HMAC proof made with the pairing key (crypto.relay_room_auth).
+The relay binds each room to that proof, so a request from another address
+with a missing or different proof cannot claim or join the room, and peers
+ignore `peer` notices whose proof does not match. The session crypto in
+crypto.py protects the payload end to end either way.
 """
 from __future__ import annotations
 
+import hmac
 import json
 import socket
 import sys
@@ -25,6 +29,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 from typing import Dict, Optional, Tuple
+
+from .crypto import relay_room_auth
 
 
 def encode_control(msg: dict) -> bytes:
@@ -48,6 +54,7 @@ def parse_control(data: bytes) -> Optional[dict]:
 @dataclass
 class _Peer:
     host_addr: Tuple[str, int]
+    auth: str = ""
     client_addr: Optional[Tuple[str, int]] = None
     last_seen: float = field(default_factory=time.monotonic)
 
@@ -107,30 +114,40 @@ class RelayServer:
     def _on_control(self, msg: dict, addr: Tuple[str, int]) -> None:
         t = msg.get("t")
         room = str(msg.get("room", ""))
+        auth = str(msg.get("auth", ""))
         if t == "reg" and room:
+            if not auth:
+                return  # no proof of the pairing key: ignore
             with self.lock:
                 peer = self.rooms.get(room)
                 if peer is None:
-                    peer = _Peer(host_addr=addr)
+                    peer = _Peer(host_addr=addr, auth=auth)
                     self.rooms[room] = peer
-                else:
-                    peer.host_addr = addr
+                elif not hmac.compare_digest(auth, peer.auth):
+                    if addr != peer.host_addr:
+                        return  # a stranger cannot claim or take over the room
+                    peer.auth = auth  # host rotated its code from same address
+                peer.host_addr = addr
                 peer.last_seen = time.monotonic()
                 client = peer.client_addr
+                room_auth = peer.auth
             if client:
-                self._send(addr, {"t": "peer", "client": list(client)})
+                self._send(addr, {"t": "peer", "client": list(client), "auth": room_auth})
             return
         if t == "join" and room:
             with self.lock:
                 peer = self.rooms.get(room)
-                if peer is None:
+                # Same reply for a missing room and a wrong proof, so a
+                # stranger cannot use the relay to test guesses.
+                if peer is None or not auth or not hmac.compare_digest(auth, peer.auth):
                     self._send(addr, {"t": "error", "reason": "no such room"})
                     return
                 peer.client_addr = addr
                 peer.last_seen = time.monotonic()
                 host = peer.host_addr
-            self._send(addr, {"t": "peer", "host": list(host)})
-            self._send(host, {"t": "peer", "client": list(addr)})
+                room_auth = peer.auth
+            self._send(addr, {"t": "peer", "host": list(host), "auth": room_auth})
+            self._send(host, {"t": "peer", "client": list(addr), "auth": room_auth})
             return
 
     def _forward(self, data: bytes, addr: Tuple[str, int]) -> None:
@@ -154,8 +171,16 @@ class RelayServer:
 class RelayClient:
     """Tiny helper for the host or client to register/join and punch a path."""
 
-    def __init__(self, relay_addr: Tuple[str, int], bind: str = "0.0.0.0", port: int = 0):
+    def __init__(
+        self,
+        relay_addr: Tuple[str, int],
+        bind: str = "0.0.0.0",
+        port: int = 0,
+        relay_key: Optional[bytes] = None,
+    ):
         self.relay_addr = relay_addr
+        self.relay_key = relay_key
+        self._auth: Optional[str] = None
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         if sys.platform == "win32" and hasattr(socket, "SIO_UDP_CONNRESET"):
             try:
@@ -165,11 +190,24 @@ class RelayClient:
         self.sock.bind((bind, port))
         self.sock.settimeout(0.05)
 
+    def _auth_for(self, room: str) -> Optional[str]:
+        if self.relay_key is None:
+            return None
+        return relay_room_auth(self.relay_key, room)
+
     def register(self, room: str) -> None:
-        self._send({"t": "reg", "room": room})
+        self._auth = self._auth_for(room)
+        msg = {"t": "reg", "room": room}
+        if self._auth is not None:
+            msg["auth"] = self._auth
+        self._send(msg)
 
     def join(self, room: str) -> None:
-        self._send({"t": "join", "room": room})
+        self._auth = self._auth_for(room)
+        msg = {"t": "join", "room": room}
+        if self._auth is not None:
+            msg["auth"] = self._auth
+        self._send(msg)
 
     def _send(self, msg: dict) -> None:
         self.sock.sendto(json.dumps(msg).encode("utf-8"), self.relay_addr)
@@ -186,6 +224,10 @@ class RelayClient:
             msg = parse_control(data)
             if not msg or msg.get("t") != "peer":
                 continue
+            if self._auth is not None:
+                got = str(msg.get("auth", ""))
+                if not hmac.compare_digest(got, self._auth):
+                    continue
             for key in ("host", "client"):
                 if key in msg:
                     return (str(msg[key][0]), int(msg[key][1]))

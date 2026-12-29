@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import os
 import struct
 from typing import Optional
@@ -23,6 +24,8 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 PROTO_LABEL = b"rc-proto-v1|"
 PBKDF2_ROUNDS = 600_000
+RELAY_KEY_LABEL = b"rc-relay-v1"
+RELAY_ROOM_LABEL = b"rc-relay-room-v1|"
 
 DIR_C2H = 0
 DIR_H2C = 1
@@ -45,6 +48,19 @@ def derive_master_key(code: str, host_id: bytes) -> bytes:
     return hashlib.pbkdf2_hmac(
         "sha256", code.encode("utf-8"), PROTO_LABEL + host_id, PBKDF2_ROUNDS, 32
     )
+
+
+def derive_relay_key(master: bytes) -> bytes:
+    """Key for relay control messages, separate from the session keys."""
+    return hmac.new(master, RELAY_KEY_LABEL, hashlib.sha256).digest()
+
+
+def relay_room_auth(relay_key: bytes, room: str) -> str:
+    """Hex proof that the sender knows the pairing key for this room."""
+    mac = hmac.new(
+        relay_key, RELAY_ROOM_LABEL + room.encode("utf-8"), hashlib.sha256
+    )
+    return mac.hexdigest()
 
 
 def derive_session_key(master: bytes, session: int, direction: int) -> bytes:

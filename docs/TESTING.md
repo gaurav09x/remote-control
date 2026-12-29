@@ -127,8 +127,9 @@ rig below.
    (virtual 1280x720 display), not a physical monitor/desktop.
 4. **Real network**: loopback and an in-process UDP emulator only. No Wi-Fi
    radio, internet, NAT, or packet loss from a real link.
-5. **Relay over a real network**: tested on loopback only. Relay messages are
-   not authenticated (session crypto still protects payloads).
+5. **Relay over a real network**: tested on loopback only. Relay control
+   messages carry a key-bound proof and unpaired addresses are rejected, but
+   this was not tested over the internet or a NAT.
 6. **Camera / glass-to-glass latency**: needs two real devices and a
    high-frame-rate camera.
 7. **Hardware encoding**: no NVENC / Quick Sync / VideoToolbox here; all numbers

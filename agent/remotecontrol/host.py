@@ -1,6 +1,7 @@
 """Laptop agent: capture -> encode -> UDP video, receive input and inject it."""
 from __future__ import annotations
 
+import hmac
 import queue
 import secrets
 import sys
@@ -20,8 +21,10 @@ from .crypto import (
     DIR_H2C,
     ReplayError,
     derive_master_key,
+    derive_relay_key,
     generate_pairing_code,
     new_host_id,
+    relay_room_auth,
 )
 from .beacon import BEACON_PORT, format_beacon, lan_mac
 from .pairing import load_or_create_pairing, read_pairing, rotate_code
@@ -355,9 +358,14 @@ class Host:
         mapping for the direct path. Nothing is sent once a session is up.
         """
         assert self.relay_addr is not None and self.relay_room is not None
-        reg = encode_control({"t": "reg", "room": self.relay_room})
         punch = encode_control({"t": "punch"})
         while not self._stop.is_set():
+            auth = self._relay_auth()
+            if auth is None:
+                return
+            reg = encode_control(
+                {"t": "reg", "room": self.relay_room, "auth": auth}
+            )
             self._send_to(self.relay_addr, reg)
             with self._state_lock:
                 has_client = self.client_addr is not None
@@ -593,6 +601,12 @@ class Host:
             return False
         return addr == self.relay_addr or addr == self._relay_source
 
+    def _relay_auth(self) -> Optional[str]:
+        """Room proof for the current pairing key, or None without a room."""
+        if self.relay_addr is None or not self.relay_room:
+            return None
+        return relay_room_auth(derive_relay_key(self.master), self.relay_room)
+
     def _on_relay_message(self, msg: dict, addr: tuple) -> None:
         t = msg.get("t")
         if t == "punch":
@@ -600,6 +614,11 @@ class Host:
         if self.relay_addr is not None and addr == self.relay_addr:
             self._relay_source = addr
         if t == "peer" and "client" in msg:
+            expected = self._relay_auth()
+            if expected is None or not hmac.compare_digest(
+                str(msg.get("auth", "")), expected
+            ):
+                return
             try:
                 ip, port = str(msg["client"][0]), int(msg["client"][1])
             except (TypeError, ValueError, IndexError, KeyError):

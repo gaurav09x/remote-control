@@ -285,11 +285,21 @@ Python reference: `WakeChannel`, `pack_wake`, `unpack_wake`, `pack_wake_ack`, `u
 
 | Message | Direction | Meaning |
 |---|---|---|
-| `{"t":"reg","room":"ABC123"}` | host -> relay | register host address; repeat to keep alive |
-| `{"t":"join","room":"ABC123"}` | client -> relay | ask for the host address |
-| `{"t":"peer","host":[ip,port]}` | relay -> client | host's public address |
-| `{"t":"peer","client":[ip,port]}` | relay -> host | client's public address |
-| `{"t":"error","reason":"..."}` | relay -> client | no such room |
+| `{"t":"reg","room":"ABC123","auth":"<hex>"}` | host -> relay | register host address; repeat to keep alive |
+| `{"t":"join","room":"ABC123","auth":"<hex>"}` | client -> relay | ask for the host address |
+| `{"t":"peer","host":[ip,port],"auth":"<hex>"}` | relay -> client | host's public address |
+| `{"t":"peer","client":[ip,port],"auth":"<hex>"}` | relay -> host | client's public address |
+| `{"t":"error","reason":"..."}` | relay -> client | no such room or wrong proof |
+
+`auth` binds the room to the pairing key. It is lowercase hex:
+`auth = HMAC-SHA256(relay_key, "rc-relay-room-v1|" || room)`, where
+`relay_key = HMAC-SHA256(master, "rc-relay-v1")` and `master` is the key from
+`crypto.derive_master_key`. The relay keeps the first `reg` proof for a room.
+A `reg` or `join` from another address with a different or missing proof is
+rejected. A missing and a wrong proof get the same `error` reply, so the relay
+does not reveal which rooms exist. The relay puts the room proof in each
+`peer` reply, and both sides ignore a `peer` reply whose `auth` does not
+match. Only the paired host and client addresses can forward datagrams.
 
 Non-JSON datagrams are forwarded between the paired host and client (fallback path). The session cipher still protects them end to end; the relay cannot read video or input.
 

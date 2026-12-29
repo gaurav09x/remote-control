@@ -45,6 +45,21 @@ object Crypto {
         expand.update(1.toByte())
         return expand.doFinal().copyOf(32)
     }
+
+    /** Key for relay control messages, same as crypto.derive_relay_key. */
+    fun relayKey(master: ByteArray): ByteArray {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(master, "HmacSHA256"))
+        return mac.doFinal("rc-relay-v1".toByteArray(Charsets.US_ASCII))
+    }
+
+    /** Proof that this phone knows the pairing key for the room. */
+    fun relayRoomAuth(master: ByteArray, room: String): String {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(relayKey(master), "HmacSHA256"))
+        return mac.doFinal(("rc-relay-room-v1|" + room).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
 }
 
 class ReplayException(message: String) : Exception(message)

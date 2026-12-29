@@ -368,8 +368,12 @@ Details and limits: [docs/TESTING.md](docs/TESTING.md).
   (`FLAG_SECURE`). Debug builds skip this flag so testers can take screenshots.
   The app has Android backup and cleartext traffic turned off, and stores
   pairing details with a key held in the Android Keystore.
-- Known limits: no forward secrecy, no PAKE, and relay control messages are
-  unauthenticated (payloads stay end-to-end encrypted).
+- Relay rooms are bound to the pairing key: every relay control message
+  carries an HMAC proof made with a key derived from the pairing key. A
+  stranger who knows the room code cannot claim the room or join it, and data
+  from unpaired addresses is dropped.
+- Known limits: no forward secrecy and no PAKE (payloads stay end-to-end
+  encrypted).
 
 Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 

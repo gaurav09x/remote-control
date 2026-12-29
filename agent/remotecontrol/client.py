@@ -5,6 +5,7 @@ module is the reference client: it measures latency and sends input.
 """
 from __future__ import annotations
 
+import hmac
 import secrets
 import socket
 import sys
@@ -13,7 +14,14 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Dict,List, Optional
 
-from .crypto import DIR_C2H, DIR_H2C, ReplayError, derive_master_key
+from .crypto import (
+    DIR_C2H,
+    DIR_H2C,
+    ReplayError,
+    derive_master_key,
+    derive_relay_key,
+    relay_room_auth,
+)
 from .encoder import H264Decoder
 from .inputs import InputEvent, encode_input
 from .adaptive import QUALITY_STEPS, AdaptiveBitrate
@@ -188,7 +196,8 @@ class PhoneClient:
     def _join_relay(self, deadline: float) -> None:
         """Ask the relay for the host's public address (room rendezvous)."""
         assert self.relay_addr is not None and self.room
-        join = encode_control({"t": "join", "room": self.room})
+        auth = relay_room_auth(derive_relay_key(self.master), self.room)
+        join = encode_control({"t": "join", "room": self.room, "auth": auth})
         next_send = 0.0
         while time.monotonic() < deadline and self.relay_host_addr is None:
             now = time.monotonic()
@@ -210,6 +219,8 @@ class PhoneClient:
             if not msg:
                 continue
             if msg.get("t") == "peer" and "host" in msg:
+                if not hmac.compare_digest(str(msg.get("auth", "")), auth):
+                    continue
                 try:
                     self.relay_host_addr = (str(msg["host"][0]), int(msg["host"][1]))
                 except (TypeError, ValueError, IndexError, KeyError):

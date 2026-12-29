@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import time
 
 from remotecontrol.client import PhoneClient
 from remotecontrol.host import Host, HostConfig
@@ -77,6 +78,26 @@ def test_direct_path_is_preferred_with_a_relay_room():
         finally:
             c.close()
     finally:
+        h.stop()
+        relay.stop()
+
+
+def test_host_ignores_relay_peer_notice_without_valid_auth():
+    relay = RelayServer(bind="127.0.0.1", port=0)
+    relay.start()
+    relay_addr = ("127.0.0.1", relay.address[1])
+    h = _host(relay_addr, "ROOM-FORGED")
+    stranger = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    stranger.bind(("127.0.0.1", 0))
+    try:
+        h.start()
+        assert wait_until(lambda: "ROOM-FORGED" in relay.rooms, 2.0)
+        forged = b'{"t":"peer","client":["127.0.0.1",9],"auth":"deadbeef"}'
+        stranger.sendto(forged, h.address)
+        time.sleep(0.2)
+        assert h._relay_client_addr is None
+    finally:
+        stranger.close()
         h.stop()
         relay.stop()
 

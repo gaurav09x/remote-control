@@ -315,7 +315,9 @@ class RemoteSession(
     private fun relayJoin() {
         val sock = relaySocket ?: return
         val join = org.json.JSONObject()
-            .put("t", "join").put("room", room).toString().toByteArray(Charsets.UTF_8)
+            .put("t", "join").put("room", room)
+            .put("auth", Crypto.relayRoomAuth(master, room))
+            .toString().toByteArray(Charsets.UTF_8)
         try {
             socket.send(DatagramPacket(join, join.size, sock))
         } catch (_: Exception) {
