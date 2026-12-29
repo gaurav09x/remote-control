@@ -61,11 +61,11 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 | `test_update_check.py` | 9 | Auto-update check (#54): version parse with `v` prefix, numeric compare (`0.10.0` > `0.9.0`), equal/older, pre-release and bad text ignored, one-line message, checker reports a newer release, quiet on network error or same version, fetch failure returns None |
 | `test_tray.py` | 4 | Host tray state mapping (#57): state names (stopped / running / connected / paused), state to icon mapping, tooltips, and pause/resume on the host object with the `paused` stat |
 | `test_private_mode.py` | 8 | Private mode (#51): `T_PRIVATE` payload roundtrip, on/off state with fake screen blanker and muter, stop button leaves private mode, close restores screen and mute, host turns private mode on from the phone and off on disconnect |
-| `test_clipboard.py` | 8 | Clipboard text limits, UTF-8-safe truncation, data round-trip and bad payloads, unavailable-clipboard reporting, host set/get and truncation |
+| `test_clipboard.py` | 12 | Clipboard text limits, UTF-8-safe truncation, data round-trip and bad payloads, unavailable-clipboard reporting, host set/get and truncation, Wayland backend (`wl-copy` / `wl-paste`) selection, missing tools and calls (#132) |
 | `test_power.py` | 5 | Power action payload round-trip, unsupported-system handling, Windows action failure reporting, phone command reaching the host and host failure status |
 | `test_smoke.py` | 1 | Host CLI streams frames to a loopback client (smoke test) |
 
-Total: 198 tests. One test skips on Windows (the non-Windows injector guard).
+Total: 202 tests. One test skips on Windows (the non-Windows injector guard).
 
 ### End-to-end tests over real loopback UDP
 

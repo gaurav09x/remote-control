@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Wayland clipboard (#132):** `WaylandClipboard` in `agent/remotecontrol/clipboard.py` uses `wl-copy` and `wl-paste`. The auto backend selects it when `WAYLAND_DISPLAY` is set on Linux, else it keeps `xclip`. A missing `wl-copy` or `wl-paste` is reported like a missing `xclip`. Tests in `test_clipboard.py`.
 - A `Dockerfile` for the relay rendezvous server (Python standard library plus `cryptography` only, UDP 47801) with a small `remotecontrol.relay_main` entry point that avoids the host-only `av`/`numpy` imports, and relay run notes in the README (#131).
 
 ### Fixed

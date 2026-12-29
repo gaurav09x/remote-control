@@ -9,11 +9,14 @@ text is cut on a character boundary (see docs/PROTOCOL.md).
 Backends:
   WindowsClipboard  : user32 OpenClipboard / GetClipboardData / SetClipboardData
   X11Clipboard      : xclip -selection clipboard -o / -i (needs xclip)
+  WaylandClipboard  : wl-paste / wl-copy (needs wl-copy and wl-paste)
   MemoryClipboard   : in-memory text (tests)
   UnavailableClipboard : always raises ClipboardError (unsupported platform)
 
-When xclip is missing on X11, read and write raise ClipboardError with a
-message that names the missing tool. The host answers a GET with status 1.
+On Linux the auto backend uses WaylandClipboard when WAYLAND_DISPLAY is set,
+else X11Clipboard. When the needed tool is missing (xclip, wl-copy or
+wl-paste), read and write raise ClipboardError with a message that names the
+missing tool. The host answers a GET with status 1.
 """
 from __future__ import annotations
 
@@ -213,6 +216,61 @@ class X11Clipboard(ClipboardBackend):
         self._write(text.encode("utf-8"))
 
 
+class WaylandClipboard(ClipboardBackend):
+    """Wayland clipboard through wl-paste and wl-copy. Missing tools are reported."""
+
+    PASTE_MISSING = "wl-paste not found; install wl-clipboard to use the clipboard on Wayland"
+    COPY_MISSING = "wl-copy not found; install wl-clipboard to use the clipboard on Wayland"
+
+    def __init__(self, copy_tool: Optional[str] = None, paste_tool: Optional[str] = None) -> None:
+        self.copy_tool = copy_tool if copy_tool is not None else shutil.which("wl-copy")
+        self.paste_tool = paste_tool if paste_tool is not None else shutil.which("wl-paste")
+
+    def read(self) -> str:
+        if not self.paste_tool:
+            raise ClipboardError(self.PASTE_MISSING)
+        try:
+            result = subprocess.run(
+                [self.paste_tool, "--no-newline"],
+                capture_output=True,
+                timeout=2,
+                check=False,
+            )
+        except FileNotFoundError as exc:
+            raise ClipboardError(self.PASTE_MISSING) from exc
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ClipboardError(f"wl-paste failed: {exc}") from exc
+        if result.returncode != 0:
+            err = result.stderr.decode("utf-8", "replace").strip()
+            # wl-paste exits 1 with no output when the clipboard is empty.
+            if result.returncode == 1 and not result.stdout and not err:
+                return ""
+            raise ClipboardError(f"wl-paste failed with exit code {result.returncode}")
+        raw = result.stdout[: CLIPBOARD_MAX_BYTES * 4]
+        return raw.decode("utf-8", "replace")
+
+    def write(self, text: str) -> None:
+        if not self.copy_tool:
+            raise ClipboardError(self.COPY_MISSING)
+        # wl-copy forks a child that keeps the selection, like xclip. Do not
+        # capture output here, or the wait blocks until the timeout.
+        try:
+            proc = subprocess.run(
+                [self.copy_tool],
+                input=text.encode("utf-8"),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=2,
+                check=False,
+            )
+        except FileNotFoundError as exc:
+            raise ClipboardError(self.COPY_MISSING) from exc
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ClipboardError(f"wl-copy failed: {exc}") from exc
+        if proc.returncode != 0:
+            raise ClipboardError(f"wl-copy failed with exit code {proc.returncode}")
+
+
 def create_clipboard(backend: str = "auto") -> ClipboardBackend:
     """Build the clipboard backend for this machine."""
     backend = (backend or "auto").lower()
@@ -224,6 +282,8 @@ def create_clipboard(backend: str = "auto") -> ClipboardBackend:
         return WindowsClipboard()
     if backend == "x11":
         return X11Clipboard()
+    if backend == "wayland":
+        return WaylandClipboard()
     if backend == "auto":
         if sys.platform == "win32":
             try:
@@ -231,6 +291,8 @@ def create_clipboard(backend: str = "auto") -> ClipboardBackend:
             except Exception as exc:
                 return UnavailableClipboard(str(exc))
         if sys.platform.startswith("linux"):
+            if os.environ.get("WAYLAND_DISPLAY"):
+                return WaylandClipboard()
             return X11Clipboard()
         return UnavailableClipboard()
     raise ValueError(f"unknown clipboard backend {backend!r}")
