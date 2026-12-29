@@ -5,8 +5,13 @@ local network or Tailscale.
 
 [![CI](https://github.com/gaurav09x/remote-control/actions/workflows/ci.yml/badge.svg)](https://github.com/gaurav09x/remote-control/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Version](https://img.shields.io/github/v/release/gaurav09x/remote-control)](https://github.com/gaurav09x/remote-control/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/gaurav09x/remote-control/total)](https://github.com/gaurav09x/remote-control/releases)
 [![Stars](https://img.shields.io/github/stars/gaurav09x/remote-control?style=social)](https://github.com/gaurav09x/remote-control/stargazers)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![Discussions](https://img.shields.io/github/discussions/gaurav09x/remote-control)](https://github.com/gaurav09x/remote-control/discussions)
+
+> **Try it now:** [download the APK](https://github.com/gaurav09x/remote-control/releases/latest), run `scripts/setup_windows.ps1` on your Windows laptop, then connect the phone app. Full steps are in [Quick start](#quick-start).
 
 ![Drag a text selection on the Windows desktop from an Android phone](docs/images/demo.gif)
 
@@ -424,6 +429,7 @@ Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 - [Protocol](docs/PROTOCOL.md)
 - [Testing](docs/TESTING.md)
 - [Changelog](CHANGELOG.md)
+- [What's new](https://github.com/gaurav09x/remote-control/releases/latest)
 - [Wake-on-LAN plan](docs/WAKE_PLAN.md)
 - [Frequently asked questions](docs/FAQ.md)
 - [Roadmap](docs/ROADMAP.md)
@@ -432,9 +438,16 @@ Report a security issue privately as described in [SECURITY.md](SECURITY.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). If you want to help, start with the
 [good first issues](https://github.com/gaurav09x/remote-control/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+Have a question or an idea? [Start a discussion](https://github.com/gaurav09x/remote-control/discussions).
 The [FAQ](docs/FAQ.md) answers common setup questions.
 
 If this project helps you, a star helps others find it.
+
+## Contributors
+
+[![Contributors](https://contrib.rocks/image?repo=gaurav09x/remote-control)](https://github.com/gaurav09x/remote-control/graphs/contributors)
+
+[![Star history chart](https://api.star-history.com/svg?repos=gaurav09x/remote-control&type=Date)](https://star-history.com/#gaurav09x/remote-control&Date)
 
 ## License
 
