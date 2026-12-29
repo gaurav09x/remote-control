@@ -126,7 +126,7 @@ and install it on the phone. To build the APK yourself, see
    > **Change settings**, and tick **Python** on **Private**. If Windows marks
    > your Wi-Fi as **Public**, set it to **Private** first (see
    > Troubleshooting). The setup script from step 1 adds port rules only when
-> run as Administrator, so it does not replace this Cancel fix.
+   > run as Administrator, so it does not replace this Cancel fix.
 
 2. Open the app on the phone.
 3. Tap **Find laptop on this Wi-Fi** to fill in the address and port from the
