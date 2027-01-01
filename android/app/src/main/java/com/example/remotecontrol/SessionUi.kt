@@ -71,12 +71,12 @@ object SessionUi {
     fun screenNorm(pos: Float, origin: Float, size: Float): Int =
         if (size <= 0f) 0 else (((pos - origin) / size) * 65535f).toInt().coerceIn(0, 65535)
 
-    /** True when the rail shows the mouse buttons: switch on and input allowed (#262 D2, #193). */
-    fun mouseButtonsShown(switchOn: Boolean, virtualMouse: Boolean, viewOnly: Boolean): Boolean =
-        (switchOn || virtualMouse) && inputAllowed(viewOnly)
-
     /** True when the phone may send input: touch, mouse, wheel and keys (#129). */
     fun inputAllowed(viewOnly: Boolean): Boolean = !viewOnly
+
+    /** True when the floating mouse shape shows: Virtual mouse on and input allowed (PR 3). */
+    fun mouseShapeShown(virtualMouse: Boolean, viewOnly: Boolean): Boolean =
+        virtualMouse && inputAllowed(viewOnly)
 
     /**
      * Rows for the Input device card (#263). [keyboard], [mouse] and
@@ -212,6 +212,48 @@ object SessionUi {
         val maxX = (left + width - size).coerceAtLeast(left)
         val maxY = (top + height - size).coerceAtLeast(top)
         return px.coerceIn(left, maxX) to py.coerceIn(top, maxY)
+    }
+
+    /** Zones of the floating mouse shape (PR 3). */
+    enum class MouseZone { BODY, LEFT, RIGHT, WHEEL, OUTSIDE }
+
+    /**
+     * Top-left of the floating mouse shape (PR 3). The shape sits next to the
+     * arrow: the pointer point is [px], [py] in container pixels, the shape is
+     * [mouseW] by [mouseH]. It goes to the lower right of the point when room
+     * allows, else above-left, and always stays inside the video rect.
+     */
+    fun mouseShapePosition(
+        px: Float, py: Float, mouseW: Float, mouseH: Float,
+        left: Float, top: Float, width: Float, height: Float,
+    ): Pair<Float, Float> {
+        val gap = 6f
+        val maxX = (left + width - mouseW).coerceAtLeast(left)
+        val maxY = (top + height - mouseH).coerceAtLeast(top)
+        var x = px + gap
+        var y = py - mouseH * 0.4f
+        if (x > maxX) x = px - gap - mouseW
+        x = x.coerceIn(left, maxX)
+        y = y.coerceIn(top, maxY)
+        return x to y
+    }
+
+    /**
+     * Zone of a touch in the floating mouse shape (PR 3). [x], [y] are touch
+     * pixels relative to the shape's top-left; [w], [h] the shape size. The
+     * top third is split into left and right buttons, the wheel is a narrow
+     * strip in the top centre, the rest is the body (relative move).
+     */
+    fun mouseZone(x: Float, y: Float, w: Float, h: Float): MouseZone {
+        if (x < 0f || y < 0f || x >= w || y >= h || w <= 0f || h <= 0f) return MouseZone.OUTSIDE
+        val topH = h * 0.62f
+        if (y < topH) {
+            val wx = w * 0.5f
+            val half = w * 0.10f
+            if (x >= wx - half && x <= wx + half) return MouseZone.WHEEL
+            return if (x < wx) MouseZone.LEFT else MouseZone.RIGHT
+        }
+        return MouseZone.BODY
     }
 
     /**

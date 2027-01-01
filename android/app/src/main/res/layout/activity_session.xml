@@ -26,6 +26,13 @@
             android:focusable="false"
             android:importantForAccessibility="no"
             android:visibility="gone" />
+
+        <!-- Floating mouse shape (PR 3): shows with Virtual mouse. -->
+        <com.example.remotecontrol.MouseShapeView
+            android:id="@+id/mouseShape"
+            android:layout_width="@dimen/mouse_shape_w"
+            android:layout_height="@dimen/mouse_shape_h"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- Live typing (PR 2): hidden field that takes the phone keyboard input. -->
@@ -211,7 +218,9 @@
 
             <ImageView
                 style="@style/StripIcon"
-                android:src="@drawable/ic_strip_mouse" />
+                android:src="@drawable/ic_strip_mouse"
+                android:background="@drawable/bg_mouse_circle"
+                android:padding="@dimen/space_2" />
 
             <TextView
                 style="@style/StripLabel"
@@ -588,17 +597,6 @@
                         android:textColor="@color/rc_text"
                         android:textSize="@dimen/text_body"
                         android:contentDescription="@string/panel_tablet_touch" />
-
-                    <CheckBox
-                        android:id="@+id/mouseButtonsSwitch"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_2"
-                        android:minHeight="@dimen/target_min"
-                        android:text="@string/panel_show_mouse_buttons"
-                        android:textColor="@color/rc_text"
-                        android:textSize="@dimen/text_body"
-                        android:contentDescription="@string/panel_show_mouse_buttons" />
 
                     <!-- #263: external device rows; missing devices stay out. -->
                     <LinearLayout

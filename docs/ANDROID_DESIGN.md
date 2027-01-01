@@ -156,7 +156,7 @@ strip opens the panel on the Shortcuts page. The sheet has four tabs and
 pages:
 
 - **Display:** `Screens`, quality presets (Low, Medium, High), frame rate choices (20, 30, 60 fps), `Full screen: On/Off` and `Scale` (-, percent, +). A picked preset or frame rate marks the matching buttons with the accent fill. The zoom percent (`panelZoomText`) is here.
-- **Input:** the `Virtual mouse` switch (the video's `Cursor Mode`), a short gesture hint, the `Show mouse buttons` switch and the device card (#263): a row for each connected Gamepad, Keyboard and Mouse (icon, 14 sp name, state word right with the device name) and a Microphone row with dim `None`. Rows for missing devices stay out.
+- **Input:** the `Virtual mouse` switch (the video's `Cursor Mode`), a short gesture hint and the device card (#263): a row for each connected Gamepad, Keyboard and Mouse (icon, 14 sp name, state word right with the device name) and a Microphone row with dim `None`. Rows for missing devices stay out.
 - **Tools:** merged Security and Tools page (PR 1): `Paste`, `Get clip`, `Files`, `Power`, `Rotate code`, `Report`, the `Priv:on/off`, `Mute host` and `Lock on leave: On/Off` buttons, and the `Panel: View only` button. `Priv`, view only and auto-lock have a short note.
 - **Shortcuts:** full-width `KeyButton` rows for Copy, Paste, Cut, Select all, Undo, Save, Start, Show desktop, Switch windows, Lock screen, Close window, Screen snip and Escape. Under them is the key list (`panelKeysList`) with a row of keys per group: Keys (Esc, Tab, Bksp, Enter, Space), Modifiers (Ctrl, Alt, Shift, Win), F1-F12, F13-F24, Media and Copy info. Keys are `item_key.xml` buttons with the `KeyButton` style; a key group row holds up to four keys. A sticky modifier that is on uses the accent fill and its content description says `on` or `off`.
 
@@ -165,6 +165,8 @@ buttons row and the Keyboard page are gone (PR 1). Clipboard, Files, Power,
 Rotate code, view only and auto-lock moved to Tools; the key row, Esc, Tab,
 Backspace and Enter moved to Shortcuts. The mouse circle on the strip is a
 placeholder until PR 3.
+
+**Floating mouse (PR 3).** The mouse circle on the right strip (`bg_mouse_circle`, 32 dp) is the Virtual mouse switch. A tap turns Virtual mouse on and off and the Input `Virtual mouse` switch stays in sync. When it is on, a `MouseShapeView` (`mouseShape`, 60 x 84 dp) grows in with a scale and fade animation next to the arrow cursor. It has left and right button zones on top, a wheel strip between them, and a body. The shape sits lower right of the arrow tip, flips to the left near the right edge, and stays inside the video rect. Drag the body for a relative move (same gain as the touchpad, `SessionUi.touchpadMove`), tap a left or right zone for a click, and drag the wheel strip for wheel steps (`SessionUi.wheelSteps`). Off: the shape shrinks back to the circle and the arrow hides. The position and hit-test rules live in `SessionUi.mouseShapePosition` and `SessionUi.mouseZone`. The `Show mouse buttons` switch is gone.
 
 **Live typing (PR 2).** The strip `Keyboard` button opens the phone keyboard
 at once. A hidden `TypingEditText` (`typingField`, 1 dp, no text) takes the

@@ -80,6 +80,7 @@ class SessionActivity : Activity() {
     // #254: right rail and the panel sheet with four pages.
     private var sideStrip: View? = null
     private var stripMouseButton: View? = null
+    private var mouseShape: MouseShapeView? = null
     private var panelSheet: View? = null
     private var panelScrim: View? = null
     private lateinit var panelZoomText: TextView
@@ -130,7 +131,6 @@ class SessionActivity : Activity() {
     private var padTwoTapDone = false
     // #137: sound switch state and last host AUDIO_STATE byte.
     // #262 D2: show Left, Right and Middle buttons on the rail.
-    private var showMouseButtons = false
     private var audioWanted = false
     private var audioState = AUDIO_STATE_OFF
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -277,6 +277,8 @@ class SessionActivity : Activity() {
         panelScrim = findViewById(R.id.panelScrim)
         dragMarker = findViewById(R.id.dragMarker)
         pointerCursor = findViewById(R.id.pointerCursor)
+        mouseShape = findViewById(R.id.mouseShape)
+        setupMouseShape()
         typingField = findViewById(R.id.typingField)
         setupTypingField()
         sessionTopBar = findViewById(R.id.sessionTopBar)
@@ -446,6 +448,7 @@ class SessionActivity : Activity() {
             revealPending = false
             gestureMode = MODE_NONE
             updateTouchpadLabel()
+            updateMouseButtons()
         }
         updateTouchpadLabel()
         val tabletSwitch = findViewById<CheckBox>(R.id.tabletTouchSwitch)
@@ -461,12 +464,6 @@ class SessionActivity : Activity() {
             updateMouseButtons()
         }
         updateViewOnlyLabel()
-        val mouseSwitch = findViewById<CheckBox>(R.id.mouseButtonsSwitch)
-        mouseSwitch.isChecked = showMouseButtons
-        mouseSwitch.setOnCheckedChangeListener { _, checked ->
-            showMouseButtons = checked
-            updateMouseButtons()
-        }
         updateMouseButtons()
         refreshExternalDevices()
         privateButton = findViewById(R.id.privateButton)
@@ -604,10 +601,104 @@ class SessionActivity : Activity() {
             getString(if (viewOnly) R.string.panel_view_only_on else R.string.panel_view_only_off)
     }
 
-    /** D2 (#193): the mouse circle on the strip stays bright when input is allowed (PR 1). */
+    /** PR 3: the strip mouse circle is the Virtual mouse switch; it is bright while on. */
     private fun updateMouseButtons() {
-        val shown = SessionUi.mouseButtonsShown(showMouseButtons, touchpadMode, viewOnly)
-        stripMouseButton?.alpha = if (shown) 1f else 0.5f
+        val on = SessionUi.mouseShapeShown(touchpadMode, viewOnly)
+        stripMouseButton?.alpha = if (on) 1f else 0.5f
+        updateMouseShape()
+    }
+
+    /** PR 3: show, hide or move the floating mouse shape next to the arrow. */
+    private fun updateMouseShape() {
+        val shape = mouseShape ?: return
+        val on = SessionUi.mouseShapeShown(touchpadMode, viewOnly)
+        if (!on) {
+            if (shape.visibility == View.VISIBLE) hideMouseShape()
+            return
+        }
+        if (shape.visibility != View.VISIBLE) showMouseShape(shape)
+        val size = resources.getDimension(R.dimen.pointer_size)
+        val mw = resources.getDimension(R.dimen.mouse_shape_w)
+        val mh = resources.getDimension(R.dimen.mouse_shape_h)
+        val left = videoLeft()
+        val top = videoTop()
+        val w = (baseFitW * zoom).coerceAtLeast(1f)
+        val h = (baseFitH * zoom).coerceAtLeast(1f)
+        val (ax, ay) = SessionUi.pointerPosition(padX, padY, left, top, w, h, size)
+        val (mx, my) = SessionUi.mouseShapePosition(ax, ay, mw, mh, left, top, w, h)
+        shape.moveTo(mx, my)
+    }
+
+    /** PR 3: grow and fade the mouse shape in. No animation when motion is off. */
+    private fun showMouseShape(shape: View) {
+        shape.visibility = View.VISIBLE
+        if (!UiMotion.motionOn(this)) {
+            shape.scaleX = 1f
+            shape.scaleY = 1f
+            shape.alpha = 1f
+            return
+        }
+        shape.scaleX = 0.4f
+        shape.scaleY = 0.4f
+        shape.alpha = 0f
+        shape.animate().scaleX(1f).scaleY(1f).alpha(1f)
+            .setDuration(180L).start()
+    }
+
+    /** PR 3: shrink and fade the mouse shape back to the circle. */
+    private fun hideMouseShape() {
+        val shape = mouseShape ?: return
+        if (!UiMotion.motionOn(this)) {
+            shape.visibility = View.GONE
+            return
+        }
+        shape.animate().scaleX(0.4f).scaleY(0.4f).alpha(0f)
+            .setDuration(140L)
+            .withEndAction { shape.visibility = View.GONE }
+            .start()
+    }
+
+    /** PR 3: touches on the mouse shape: drag body = move, tap button = click,
+     *  drag wheel = wheel. The arrow cursor follows the move. */
+    private fun setupMouseShape() {
+        val shape = mouseShape ?: return
+        shape.onZoneDown = { zone ->
+            when (zone) {
+                SessionUi.MouseZone.LEFT, SessionUi.MouseZone.RIGHT -> {
+                    val btn = if (zone == SessionUi.MouseZone.LEFT) MOUSE_LEFT else MOUSE_RIGHT
+                    if (connected && !viewOnly) session.sendMouseButton(btn, true, padX, padY)
+                }
+                else -> {}
+            }
+        }
+        shape.onZoneMove = { zone, dx, dy ->
+            if (connected && !viewOnly) when (zone) {
+                SessionUi.MouseZone.BODY -> {
+                    val (nx, ny) = SessionUi.touchpadMove(
+                        padX, padY, dx, dy,
+                        surfaceView.width.toFloat(), surfaceView.height.toFloat(),
+                    )
+                    padX = nx
+                    padY = ny
+                    session.sendMouseMove(padX, padY)
+                    updatePointer()
+                    updateMouseShape()
+                }
+                SessionUi.MouseZone.WHEEL -> {
+                    val (steps, rem) = SessionUi.wheelSteps(-dy, wheelAccumY)
+                    wheelAccumY = rem
+                    if (steps != 0) session.sendWheel(0, steps)
+                }
+                else -> {}
+            }
+        }
+        shape.onZoneUp = { zone ->
+            if (connected && !viewOnly) when (zone) {
+                SessionUi.MouseZone.LEFT -> session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
+                SessionUi.MouseZone.RIGHT -> session.sendMouseButton(MOUSE_RIGHT, false, padX, padY)
+                else -> {}
+            }
+        }
     }
 
     /** #263: read the connected external devices and redraw the Input page rows. */
@@ -1421,7 +1512,20 @@ class SessionActivity : Activity() {
             // PR 2: live typing through the phone keyboard, no panel page.
             if (typingOn) hideTyping() else showTyping()
         }
-        // PR 3 replaces this placeholder with the floating virtual mouse.
+        // PR 3: the mouse circle turns Virtual mouse on and off.
+        sideStrip?.findViewById<View>(R.id.stripMouseButton)?.setOnClickListener {
+            if (viewOnly) return@setOnClickListener
+            touchpadMode = !touchpadMode
+            dragging = false
+            multiTouch = false
+            padTwoTap = false
+            padTwoTapDone = false
+            revealPending = false
+            gestureMode = MODE_NONE
+            findViewById<CheckBox>(R.id.touchpadSwitch).isChecked = touchpadMode
+            updateTouchpadLabel()
+            updateMouseButtons()
+        }
         sideStrip?.findViewById<View>(R.id.stripDesktopButton)?.setOnClickListener {
             sendCombo(SessionUi.showDesktopCombo())
         }
@@ -1880,6 +1984,7 @@ class SessionActivity : Activity() {
         lp.topMargin = top
         surfaceView.layoutParams = lp
         updatePointer()
+        updateMouseShape()
         // CountUp for the zoom percent, the only motion on the session screen.
         val pct = (zoom * 100).roundToInt()
         UiMotion.countUp(panelZoomText, zoomShown, pct, { p -> getString(R.string.zoom_percent, p) })
@@ -1914,6 +2019,7 @@ class SessionActivity : Activity() {
         val local = touchpadMode
         if (!SessionUi.pointerShown(connected, local || cursorVisible)) {
             pointerCursor.visibility = View.GONE
+            updateMouseShape()
             return
         }
         val size = resources.getDimension(R.dimen.pointer_size)
@@ -1929,6 +2035,7 @@ class SessionActivity : Activity() {
         lp.topMargin = y.roundToInt()
         pointerCursor.layoutParams = lp
         pointerCursor.visibility = View.VISIBLE
+        updateMouseShape()
     }
 
     private fun zoomAbout(factor: Float, focusX: Float, focusY: Float) {

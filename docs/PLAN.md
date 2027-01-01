@@ -415,7 +415,7 @@ order, one PR each. PR 0 is the arrow cursor work already in the tree.
   `test_injector.py`, `ANDROID_DESIGN.md`, `CHANGELOG.md`.
 - Real phone check: live typing in Notepad, Backspace, Enter, symbols.
 
-### PR 3. Virtual mouse circle and floating mouse (no wire change)
+### PR 3. Virtual mouse circle and floating mouse (no wire change) (done)
 - The circle button on the strip shows a white mouse icon in a dark circle.
   A tap turns Virtual mouse on and off. The Input page switch stays in sync.
 - On: the circle grows into a floating mouse shape with three buttons (left,

@@ -283,6 +283,7 @@
     <string name="cd_strip_keyboard">Show the key buttons in the panel</string>
     <string name="rail_mouse">Mouse</string>
     <string name="cd_strip_mouse">Virtual mouse</string>
+    <string name="cd_mouse_shape">Mouse buttons</string>
     <string name="rail_desktop">Desktop</string>
     <string name="rail_windows">Windows</string>
     <string name="cd_strip_windows">Expand all windows on the laptop</string>
@@ -333,7 +334,6 @@
     <string name="panel_input_touchpad_hint">Move your finger to move the cursor on screen. Tap to click. Two-finger tap for right click. Two-finger drag to scroll.</string>
     <string name="panel_tablet_touch">Tablet touch mode</string>
     <string name="panel_input_tablet_hint">Tap the black bars too. The bars map to the laptop edges.</string>
-    <string name="panel_show_mouse_buttons">Show mouse buttons</string>
     <string name="device_gamepad">Gamepad</string>
     <string name="device_keyboard">Keyboard</string>
     <string name="device_mouse">Mouse</string>
