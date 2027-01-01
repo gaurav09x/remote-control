@@ -61,6 +61,10 @@ object SessionUi {
     fun idleDue(viewOnly: Boolean, idle: Boolean, lastInputNs: Long, nowNs: Long, idleAfterNs: Long): Boolean =
         !viewOnly && !idle && lastInputNs > 0 && nowNs - lastInputNs > idleAfterNs
 
+    /** True when Back or Home may move the live session to the small window (#261). */
+    fun enterPipOnLeave(connected: Boolean, pipSupported: Boolean, pipOn: Boolean): Boolean =
+        connected && pipSupported && pipOn
+
     /** True when the phone should send a lock action on a clean session end (#258). */
     fun shouldLockOnLeave(enabled: Boolean, connected: Boolean): Boolean = enabled && connected
 

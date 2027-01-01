@@ -144,6 +144,7 @@
     <string name="toast_rotating">Rotating the pairing code...</string>
     <string name="dlg_report_title">Connection report</string>
     <string name="toast_diagnostics_copied">Diagnostics copied</string>
+    <string name="toast_pip_unavailable">This phone cannot show the small window</string>
     <string name="key_quality">Q:%1$s</string>
     <string name="key_quality_stats">Q:%1$s %2$.0f fps %3$.0f kbps</string>
     <string name="quality_low">Low</string>

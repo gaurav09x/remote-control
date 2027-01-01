@@ -2,11 +2,13 @@ package com.example.remotecontrol
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.PictureInPictureParams
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
@@ -15,6 +17,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.content.res.Configuration
+import android.util.Rational
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.SurfaceHolder
@@ -79,6 +83,11 @@ class SessionActivity : Activity() {
     private lateinit var panelZoomText: TextView
     private var panelOpen = false
     private var fullscreenOn = true
+    // #261: the session is in the small window (picture-in-picture).
+    private var inPip = false
+    private val pipSupported by lazy {
+        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    }
     private var autoLockOnLeave = false
     // Step C: top bar and connection pill.
     private var sessionTopBar: View? = null
@@ -535,6 +544,8 @@ class SessionActivity : Activity() {
     }
 
     private fun showControls() {
+        // #261: the small window shows video only, no rail and no buttons.
+        if (inPip) return
         controls.visibility = View.VISIBLE
         statsText.visibility = View.VISIBLE
         sessionTopBar?.visibility = View.VISIBLE
@@ -1059,6 +1070,7 @@ class SessionActivity : Activity() {
 
     /** Full screen on hides the system bars; off shows them for the panel and keyboard. */
     private fun applyFullscreenFlags() {
+        if (inPip) return
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = if (fullscreenOn) {
             (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
@@ -1091,7 +1103,60 @@ class SessionActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (panelOpen) closePanel() else super.onBackPressed()
+        if (panelOpen) {
+            closePanel()
+        } else if (SessionUi.enterPipOnLeave(connected, pipSupported, true) && enterPip()) {
+            // #261: Back moves the live session to the small window.
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    // -- small window (picture-in-picture, #261) -----------------------------
+
+    /** Home or app switch: move a live session to the small window. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (SessionUi.enterPipOnLeave(connected, pipSupported, true)) enterPip()
+    }
+
+    /** Enter the small window with the desktop aspect ratio. False if the phone says no. */
+    private fun enterPip(): Boolean {
+        if (inPip) return true
+        if (!pipSupported) {
+            Toast.makeText(this, R.string.toast_pip_unavailable, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return try {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(videoW.coerceAtLeast(1), videoH.coerceAtLeast(1)))
+                .build()
+            enterPictureInPictureMode(params)
+        } catch (_: Exception) {
+            Toast.makeText(this, R.string.toast_pip_unavailable, Toast.LENGTH_SHORT).show()
+            false
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+        if (inPip) {
+            // Video only in the small window: hide the panel, rail, bar and stats.
+            if (panelOpen) {
+                panelOpen = false
+                panelSheet?.visibility = View.GONE
+                panelScrim?.visibility = View.GONE
+            }
+            mainHandler.removeCallbacks(hideControlsRunnable)
+            controls.visibility = View.INVISIBLE
+            statsText.visibility = View.INVISIBLE
+            sessionTopBar?.visibility = View.INVISIBLE
+            sideRail?.visibility = View.INVISIBLE
+        } else if (connected) {
+            // Back on the full screen: the rail and controls come back.
+            showControls()
+        }
     }
 
     // -- right rail and panel (#254) ----------------------------------------
@@ -1491,6 +1556,8 @@ class SessionActivity : Activity() {
     }
 
     private fun handleTouch(event: MotionEvent) {
+        // #261: the small window shows video only, so touch does nothing.
+        if (inPip) return
         if (!sessionStarted) return
         // #60: a tap while drag-locked releases the left button and does nothing else.
         if (dragLocked && event.actionMasked == MotionEvent.ACTION_DOWN) {

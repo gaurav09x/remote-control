@@ -137,4 +137,13 @@ class SessionUiTest {
         assertFalse(SessionUi.idleDue(false, false, 0L, after, limit))
         assertFalse(SessionUi.idleDue(false, false, after, after + 1, limit))
     }
+
+    @Test
+    fun miniWindowRulesOnLeaveAndBlocked() {
+        // #261: a live session moves to the small window only when the phone allows it.
+        assertTrue(SessionUi.enterPipOnLeave(true, true, true))
+        assertFalse(SessionUi.enterPipOnLeave(false, true, true))
+        assertFalse(SessionUi.enterPipOnLeave(true, false, true))
+        assertFalse(SessionUi.enterPipOnLeave(true, true, false))
+    }
 }
