@@ -123,6 +123,33 @@ class SessionUiTest {
     }
 
     @Test
+    fun virtualPointerFollowsCursorEcho() {
+        // #262 D3: the T_CURSOR echo gives the dot centre in the video rect.
+        val (x, y, visible) = unpackCursor(byteArrayOf(0x00, 0x80.toByte(), 0x00, 0x80.toByte(), 1))
+        assertEquals(32768, x)
+        assertEquals(32768, y)
+        assertTrue(visible)
+        assertFalse(unpackCursor(byteArrayOf(0, 0, 0, 0, 0)).third)
+        // Centre of the video rect, dot size 18 -> top-left 491, 351.
+        val (mx, my) = SessionUi.pointerPosition(32768, 32768, 0f, 0f, 1000f, 720f, 18f)
+        assertEquals(491f, mx, 0.05f)
+        assertEquals(351f, my, 0.05f)
+        // Letterbox offset follows the video rect.
+        val (ox, oy) = SessionUi.pointerPosition(32768, 32768, 100f, 40f, 800f, 600f, 20f)
+        assertEquals(490f, ox, 0.05f)
+        assertEquals(330f, oy, 0.05f)
+        // The dot stays inside the video rect at the edges.
+        assertEquals(0f to 0f, SessionUi.pointerPosition(0, 0, 0f, 0f, 1000f, 720f, 18f))
+        assertEquals(982f to 702f, SessionUi.pointerPosition(65535, 65535, 0f, 0f, 1000f, 720f, 18f))
+        // Out-of-range values clamp to the edges.
+        assertEquals(0f to 702f, SessionUi.pointerPosition(-5, 70000, 0f, 0f, 1000f, 720f, 18f))
+        // Shown only while connected and the host says visible.
+        assertTrue(SessionUi.pointerShown(true, true))
+        assertFalse(SessionUi.pointerShown(false, true))
+        assertFalse(SessionUi.pointerShown(true, false))
+    }
+
+    @Test
     fun viewOnlyDropsInputAndKeepsVideoAwake() {
         // #129: input is dropped while view-only is on.
         assertTrue(SessionUi.inputAllowed(false))

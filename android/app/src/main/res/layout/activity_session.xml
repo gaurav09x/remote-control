@@ -15,6 +15,17 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:contentDescription="@string/cd_live_screen" />
+
+        <!-- Virtual mouse pointer (#262, D3): 18 dp accent dot, white edge. -->
+        <View
+            android:id="@+id/pointerDot"
+            android:layout_width="@dimen/pointer_size"
+            android:layout_height="@dimen/pointer_size"
+            android:background="@drawable/pointer_dot"
+            android:clickable="false"
+            android:focusable="false"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- Top bar: laptop name and connection pill. Shows and hides with the controls. -->

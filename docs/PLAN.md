@@ -266,7 +266,7 @@ Gaps to build, one PR each:
 - D2. Show mouse buttons: a switch that shows Left, Right and Middle buttons
   on the control rail while on. `Middle click` moves from the Input page to
   these buttons. Shown only when the switch is on (#193: no dead buttons).
-- D3. Virtual mouse: a small pointer drawn on the phone from the existing
+- D3. [done] Virtual mouse: a small pointer drawn on the phone from the existing
   `T_CURSOR` echo packets (host already sends them; the app only counts
   them today). Needed most in Touchpad mode. Draw in the video overlay, no
   new wire message.
@@ -322,7 +322,6 @@ Already built and tested (real phone, host wheel counter rose):
 Open gaps (all in D above):
 - Touchpad (relative pointer) mode, D1.
 - On-screen mouse buttons, D2.
-- Pointer drawn on the phone, D3.
 - Horizontal scroll (host drops `dx`), D4.
 - Scroll while zoomed, D5.
 - Tablet touch in the black bars, D6.

@@ -135,6 +135,11 @@ over it and hide with the controls after a few seconds:
 - Stats line (`statsText`): right side under the top bar, monospace, on a dark
   overlay. Touches pass through it.
 
+The virtual mouse pointer (`pointerDot`) is an 18 dp accent dot with a 1 dp
+white edge in the video overlay (#262, D3). It follows the `T_CURSOR` echo
+packets inside the video rect, also when the video is zoomed or panned. It
+hides when the session is not connected or the host says not visible.
+
 The bottom panel (`controls`, `bg_panel_bottom`) has two rows:
 
 - The key row (`keyRow`): Ctrl, Alt, Shift, Win, F1..F24, media keys and

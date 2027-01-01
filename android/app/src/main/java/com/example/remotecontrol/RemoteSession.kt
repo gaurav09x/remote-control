@@ -100,6 +100,9 @@ class RemoteSession(
         /** Host AUDIO_STATE reply or audio failure (#137): state 0 off, 1 on, 2 unavailable. */
         fun onAudioState(state: Int, reason: Int) {}
 
+        /** Pointer echo from the host (#262, D3): x and y normalized 0..65535. */
+        fun onCursor(x: Int, y: Int, visible: Boolean) {}
+
         /** File send progress or result (#138). [sent] of [total] bytes. */
         fun onFileState(state: FileSendState, sent: Long, total: Long, message: String) {}
 
@@ -805,7 +808,14 @@ class RemoteSession(
                 } catch (_: Exception) {
                 }
             }
-            T_CURSOR -> cursorUpdates += 1
+            T_CURSOR -> {
+                cursorUpdates += 1
+                try {
+                    val (x, y, visible) = unpackCursor(payload)
+                    listener.onCursor(x, y, visible)
+                } catch (_: Exception) {
+                }
+            }
             T_CLIPBOARD_ACK -> {
                 try {
                     val status = unpackClipboardAck(payload)
