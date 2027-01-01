@@ -301,10 +301,9 @@ def test_helper_port_is_saved_and_kept_on_rotate(tmp_path):
 # --- Pairing approval (#58) -------------------------------------------------
 
 from remotecontrol.protocol import (  # noqa: E402
-    REJECT_APPROVAL,
     REJECT_BAD_CODE,
-    parse_hello_phone,
     pack_hello,
+    parse_hello_phone,
 )
 
 

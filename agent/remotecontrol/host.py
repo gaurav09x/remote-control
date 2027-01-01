@@ -51,7 +51,13 @@ from .inputs import (
 )
 from .net import format_hostport, open_udp, resolve_host
 from .pacer import pace_plan, send_paced
-from .pairing import approve_phone, load_or_create_pairing, read_approved_phones, read_pairing, rotate_code
+from .pairing import (
+    approve_phone,
+    load_or_create_pairing,
+    read_approved_phones,
+    read_pairing,
+    rotate_code,
+)
 from .power import POWER_LOCK, run_power
 from .private_mode import PrivateMode
 from .protocol import (
