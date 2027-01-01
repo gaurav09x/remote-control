@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Virtual mouse pointer (#262, D3): 18 dp accent dot with a 1 dp white edge. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/rc_accent" />
+    <stroke android:width="@dimen/stroke" android:color="@color/rc_on_accent" />
+</shape>

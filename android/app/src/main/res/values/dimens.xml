@@ -14,6 +14,7 @@
     <dimen name="radius_input">10dp</dimen>
     <dimen name="radius_pill">999dp</dimen>
     <dimen name="stroke">1dp</dimen>
+    <dimen name="pointer_size">18dp</dimen>
     <dimen name="target_min">48dp</dimen>
     <dimen name="file_progress_height">4dp</dimen>
     <dimen name="target_large">56dp</dimen>

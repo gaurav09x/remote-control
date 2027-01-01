@@ -87,6 +87,27 @@ object SessionUi {
         else -> -1
     }
 
+    /** True when the pointer dot shows: connected and the host says visible (#262, D3). */
+    fun pointerShown(connected: Boolean, visible: Boolean): Boolean = connected && visible
+
+    /**
+     * Top-left of the pointer dot in container pixels. [nx] and [ny] are the
+     * normalized T_CURSOR values (0..65535). The dot centre follows the
+     * video rect given by [left], [top], [width] and [height], and the dot
+     * stays inside that rect. [size] is the dot size in pixels.
+     */
+    fun pointerPosition(
+        nx: Int, ny: Int, left: Float, top: Float, width: Float, height: Float, size: Float,
+    ): Pair<Float, Float> {
+        val x = nx.coerceIn(0, 65535) / 65535f
+        val y = ny.coerceIn(0, 65535) / 65535f
+        val cx = left + x * width - size / 2f
+        val cy = top + y * height - size / 2f
+        val maxX = (left + width - size).coerceAtLeast(left)
+        val maxY = (top + height - size).coerceAtLeast(top)
+        return cx.coerceIn(left, maxX) to cy.coerceIn(top, maxY)
+    }
+
     /**
      * Decoder gate for the session. A frame gap breaks the reference
      * frames, so after a gap skip frames until the next keyframe. Do not

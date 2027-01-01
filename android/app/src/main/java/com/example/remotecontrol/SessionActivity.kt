@@ -159,6 +159,11 @@ class SessionActivity : Activity() {
     private var dragging = false
     private var multiTouch = false
     private lateinit var dragMarker: View
+    // #262 D3: virtual mouse pointer dot from T_CURSOR echoes.
+    private lateinit var pointerDot: View
+    private var cursorX = 0
+    private var cursorY = 0
+    private var cursorVisible = false
     // #60: drag lock keeps the left button down until the next tap.
     private var dragLocked = false
     private var suppressTap = false
@@ -248,6 +253,7 @@ class SessionActivity : Activity() {
         panelSheet = findViewById(R.id.panelSheet)
         panelScrim = findViewById(R.id.panelScrim)
         dragMarker = findViewById(R.id.dragMarker)
+        pointerDot = findViewById(R.id.pointerDot)
         sessionTopBar = findViewById(R.id.sessionTopBar)
         sessionPill = findViewById(R.id.sessionPill)
         connectOverlay = findViewById(R.id.connectOverlay)
@@ -1016,10 +1022,22 @@ class SessionActivity : Activity() {
             }
         }
 
+        override fun onCursor(x: Int, y: Int, visible: Boolean) {
+            mainHandler.post {
+                if (destroyed) return@post
+                cursorX = x
+                cursorY = y
+                cursorVisible = visible
+                updatePointer()
+            }
+        }
+
         override fun onError(message: String, retryable: Boolean) {
             mainHandler.post {
                 if (destroyed) return@post
                 connected = false
+                cursorVisible = false
+                updatePointer()
                 if (retryable) scheduleReconnect(message) else stopAutoRetry(message)
             }
         }
@@ -1741,6 +1759,7 @@ class SessionActivity : Activity() {
         lp.leftMargin = left
         lp.topMargin = top
         surfaceView.layoutParams = lp
+        updatePointer()
         // CountUp for the zoom percent, the only motion on the session screen.
         val pct = (zoom * 100).roundToInt()
         UiMotion.countUp(zoomText, zoomShown, pct, { p -> getString(R.string.zoom_percent, p) })
@@ -1769,6 +1788,24 @@ class SessionActivity : Activity() {
         panY = focusY - fy * newH - (ch - newH) / 2f
         clampPan()
         updateVideoLayout()
+    }
+
+    /** Place the virtual mouse dot from the last T_CURSOR echo (#262, D3). */
+    private fun updatePointer() {
+        if (!::pointerDot.isInitialized) return
+        if (!SessionUi.pointerShown(connected, cursorVisible)) {
+            pointerDot.visibility = View.GONE
+            return
+        }
+        val size = resources.getDimension(R.dimen.pointer_size)
+        val (x, y) = SessionUi.pointerPosition(
+            cursorX, cursorY, videoLeft(), videoTop(), baseFitW * zoom, baseFitH * zoom, size,
+        )
+        val lp = pointerDot.layoutParams as FrameLayout.LayoutParams
+        lp.leftMargin = x.roundToInt()
+        lp.topMargin = y.roundToInt()
+        pointerDot.layoutParams = lp
+        pointerDot.visibility = View.VISIBLE
     }
 
     private fun zoomAbout(factor: Float, focusX: Float, focusY: Float) {

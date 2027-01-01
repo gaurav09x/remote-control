@@ -826,6 +826,12 @@ fun packCaptureSize(width: Int, height: Int): ByteArray {
     return b
 }
 
+/** Return (x, y, visible) from a T_CURSOR payload. Normalized 0..65535. */
+fun unpackCursor(payload: ByteArray): Triple<Int, Int, Boolean> {
+    if (payload.size != 5) throw ProtocolException("bad cursor payload size")
+    return Triple(u16(payload, 0), u16(payload, 2), payload[4].toInt() != 0)
+}
+
 /** Return (width, height) from a T_CAPTURE_SIZE_RESULT payload. */
 fun unpackCaptureSizeResult(payload: ByteArray): Triple<Int, Int, Int> {
     if (payload.size != 5) throw ProtocolException("bad capture size result payload size")
