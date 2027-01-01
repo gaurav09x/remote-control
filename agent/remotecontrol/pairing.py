@@ -171,6 +171,39 @@ def read_pairing(path: Optional[Path] = None) -> Optional[dict]:
         return None
 
 
+def read_approved_phones(path: Optional[Path] = None) -> list:
+    """Phone ids (16 hex chars each) the user approved on this laptop."""
+    p = Path(path) if path is not None else default_pairing_path()
+    try:
+        data = json.loads(p.read_text("utf-8"))
+    except (OSError, ValueError):
+        return []
+    phones = data.get("phones")
+    if not isinstance(phones, list):
+        return []
+    return [str(x).lower() for x in phones if isinstance(x, str)]
+
+
+def approve_phone(phone_id: str, path: Optional[Path] = None) -> list:
+    """Add a phone id to the approved list in pairing.json. Returns the list."""
+    p = Path(path) if path is not None else default_pairing_path()
+    raw = bytes.fromhex(phone_id)
+    if len(raw) != 8:
+        raise ValueError("phone_id must be 8 bytes (16 hex characters)")
+    phones = read_approved_phones(p)
+    pid = raw.hex()
+    if pid not in phones:
+        phones.append(pid)
+        data = json.loads(p.read_text("utf-8"))
+        data["phones"] = phones
+        tmp = p.with_name(p.name + ".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(data, indent=2) + chr(10))
+        os.replace(tmp, p)
+    return phones
+
+
 def save_pairing(
     host_id: str,
     code: str,
@@ -190,6 +223,12 @@ def save_pairing(
         "host_id": info["host_id"],
         "helper_port": info["helper_port"],
     }
+    try:
+        old_data = json.loads(p.read_text("utf-8"))
+        if isinstance(old_data.get("phones"), list):
+            record["phones"] = old_data["phones"]
+    except (OSError, ValueError):
+        pass
     protected = _protect_code(info["code"])
     if protected is not None:
         record["code_dpapi"] = protected

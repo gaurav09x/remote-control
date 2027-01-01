@@ -54,7 +54,16 @@ class RemoteSession(
     relayHost: String = "",
     relayPort: Int = 0,
     private val room: String = "",
+    private val phoneIdHex: String = "",
 ) {
+    /** True while the laptop asks its user to approve this phone (#58). */
+    @Volatile
+    var approvalPending: Boolean = false
+        private set
+    private val phoneId: ByteArray? =
+        if (phoneIdHex.length == 16) {
+            ByteArray(8) { i -> phoneIdHex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
+        } else null
     interface Listener {
         fun onConnected(width: Int, height: Int, fps: Int, handshakeMs: Double)
         fun onStats(text: String)
@@ -64,6 +73,9 @@ class RemoteSession(
 
         /** The HELLO / HELLO_ACK handshake started. */
         fun onHandshake() {}
+
+        /** The laptop asks its user to approve this phone (#58). */
+        fun onApprovalPending() {}
 
         /** Reply to requestClipboard(): status 0 = ok, 1 = laptop clipboard unavailable. */
         fun onClipboard(status: Int, text: String)
@@ -480,7 +492,7 @@ class RemoteSession(
         val buf = ByteArray(65535)
         val pkt = DatagramPacket(buf, buf.size)
         val isRelay = target == relaySocket
-        while (System.nanoTime() < untilNs) {
+        while (System.nanoTime() < (if (approvalPending) maxOf(untilNs, startNs + 70_000_000_000L) else untilNs)) {
             val now = System.nanoTime()
             if (now >= nextSend) {
                 try {
@@ -504,7 +516,15 @@ class RemoteSession(
             try {
                 val plainHeader = unpackHeader(buf, pkt.offset)
                 if (plainHeader.session == sessionId && plainHeader.type == T_HELLO_REJECT) {
-                    rejectReason = parseRejectReason(buf, pkt.offset, pkt.length)
+                    val reason = parseRejectReason(buf, pkt.offset, pkt.length)
+                    rejectReason = reason
+                    if (reason == REJECT_APPROVAL) {
+                        // #58: the laptop asks its user. Keep sending HELLO
+                        // until the user approves (ACK) or denies (reject).
+                        if (!approvalPending) listener.onApprovalPending()
+                        approvalPending = true
+                        continue
+                    }
                     return Handshake.REJECTED
                 }
                 val (header, payload) = h2c.open(buf, pkt.offset, pkt.length)
@@ -528,16 +548,18 @@ class RemoteSession(
     private fun handshake(): Handshake {
         listener.onHandshake()
         val startNs = System.nanoTime()
-        val deadline = startNs + 3_000_000_000L
+        // #58: an unknown phone may wait up to 60 s for the user to approve it.
+        val approvalEnd = startNs + 70_000_000_000L
+        fun pathDeadline(): Long = if (approvalPending) approvalEnd else startNs + 3_000_000_000L
         val hello = c2h.seal(
             T_HELLO,
-            packHello(clientCapsFlags(audioSupported), clientCodecs(hevcSupported)),
+            packHello(clientCapsFlags(audioSupported), clientCodecs(hevcSupported), phoneId),
         )
         if (useRelay) {
             // Direct path first; the relay is the fallback when no HELLO_ACK
             // arrives within the direct timeout (1.5 s).
             relayJoin()
-            val directUntil = minOf(deadline, System.nanoTime() + 1_500_000_000L)
+            val directUntil = minOf(pathDeadline(), System.nanoTime() + 1_500_000_000L)
             val direct = tryPath(hello, directSocket, startNs, directUntil)
             if (direct == Handshake.OK) {
                 targetSocket = directSocket
@@ -545,13 +567,13 @@ class RemoteSession(
             } else if (direct == Handshake.REJECTED) {
                 return Handshake.REJECTED
             } else {
-                val relayed = tryPath(hello, relaySocket!!, startNs, deadline)
+                val relayed = tryPath(hello, relaySocket!!, startNs, pathDeadline())
                 if (relayed != Handshake.OK) return relayed
                 targetSocket = relaySocket
                 path = "relay"
             }
         } else {
-            val direct = tryPath(hello, directSocket, startNs, deadline)
+            val direct = tryPath(hello, directSocket, startNs, pathDeadline())
             if (direct != Handshake.OK) return direct
             targetSocket = directSocket
             path = "direct"
@@ -577,7 +599,11 @@ class RemoteSession(
                 Handshake.REJECTED -> {
                     // The host answered and refused this code/host id: do not
                     // retry (it would trip the host's 10-failure lockout).
-                    listener.onError("Pairing code or host id was rejected. Check them and try again.", false)
+                    if (rejectReason == REJECT_APPROVAL) {
+                        listener.onError("The laptop did not approve this phone. Approve it on the laptop and try again.", false)
+                    } else {
+                        listener.onError("Pairing code or host id was rejected. Check them and try again.", false)
+                    }
                     return
                 }
                 Handshake.TIMEOUT -> {

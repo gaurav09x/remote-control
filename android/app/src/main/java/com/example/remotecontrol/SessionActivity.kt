@@ -814,6 +814,12 @@ class SessionActivity : Activity() {
             }
         }
 
+        override fun onApprovalPending() {
+            mainHandler.post {
+                if (!destroyed) showConnect(getString(R.string.connect_phase_approval))
+            }
+        }
+
         override fun onFirstFrame() {
             mainHandler.post {
                 if (!destroyed) connectOverlay.visibility = View.GONE
@@ -1014,8 +1020,10 @@ class SessionActivity : Activity() {
     }
 
     private fun createSession(): RemoteSession =
-        RemoteSession(host, port, code, hostId, sessionListener, relayHost, relayPort, room)
-            .also { it.preferredMonitor = monitorIndex }
+        RemoteSession(
+            host, port, code, hostId, sessionListener, relayHost, relayPort, room,
+            PairingStore.phoneIdHex(this),
+        ).also { it.preferredMonitor = monitorIndex }
 
     private fun scheduleReconnect(message: String) {
         if (destroyed || pairingRejected || reconnectScheduled) return

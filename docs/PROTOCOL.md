@@ -192,6 +192,26 @@ A plaintext reason can be forged by an on-path attacker, so the phone uses it
 only to choose the message it shows and to stop retrying; it never trusts it
 for access.
 
+### Pairing approval (#58)
+
+A phone may append its 8-byte phone id after the capability block in `HELLO`
+(for example `b""` + caps block + 8 bytes). The host ignores the id when
+the phone sends none, so an old phone keeps the single-code flow.
+
+- The host keeps the approved ids as 16-character hex strings in the
+  `"phones"` list of `pairing.json`. A code rotation keeps the list.
+- A `HELLO` with an unknown id gets `HELLO_REJECT` reason `3` (waiting for
+  approval on the laptop). The host shows one waiting phone at a time; the
+  user approves or denies it in the host window, with `pairing --approve
+  PHONE_ID`, or it times out after 60 s.
+- The phone keeps sending `HELLO` while the reason is `3`. After approval the
+  host sends the normal `HELLO_ACK`. After a deny or the timeout the host
+  sends reason `1` (bad code) and the phone stops.
+- A second unknown phone that arrives while one phone waits gets reason `2`
+  (busy).
+- The reason byte is plaintext, so it only selects the message on the phone.
+  Access is granted only by the normal handshake and `HELLO_ACK`.
+
 ### Feedback packet (STATS)
 
 When both sides advertise `CAP_FEEDBACK`, the phone sends `STATS` every 250 ms.

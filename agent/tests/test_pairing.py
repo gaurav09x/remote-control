@@ -296,3 +296,144 @@ def test_helper_port_is_saved_and_kept_on_rotate(tmp_path):
     with pytest.raises(ValueError):
         set_helper_port(70000, p)
     assert read_pairing(p)["helper_port"] == 47900
+
+
+# --- Pairing approval (#58) -------------------------------------------------
+
+from remotecontrol.protocol import (  # noqa: E402
+    REJECT_APPROVAL,
+    REJECT_BAD_CODE,
+    parse_hello_phone,
+    pack_hello,
+)
+
+
+def test_hello_phone_id_roundtrip_and_old_hello_has_none():
+    pid = bytes.fromhex("0011223344556677")
+    payload = pack_hello(1, (0x21,), pid)
+    assert parse_hello_phone(payload) == pid
+    assert parse_hello_phone(pack_hello(1, (0x21,))) is None
+    with pytest.raises(ValueError):
+        pack_hello(1, (0x21,), b"short")
+
+
+def test_approve_phone_stores_id_and_survives_save(tmp_path):
+    p = tmp_path / "pairing.json"
+    info = save_pairing("0011223344556677", "a" * 26, p)
+    assert pairing_mod.read_approved_phones(p) == []
+    assert pairing_mod.approve_phone("0011223344556677", p) == ["0011223344556677"]
+    # Approving twice keeps one entry.
+    assert pairing_mod.approve_phone("0011223344556677", p) == ["0011223344556677"]
+    with pytest.raises(ValueError):
+        pairing_mod.approve_phone("xyz", p)
+    # A later code rotation keeps the approved phones.
+    rotate_code(p)
+    assert pairing_mod.read_approved_phones(p) == ["0011223344556677"]
+    assert read_pairing(p)["host_id"] == info["host_id"]
+
+
+def test_unknown_phone_waits_then_connects_after_approval(tmp_path):
+    p = tmp_path / "pairing.json"
+    save_pairing("0011223344556677", "a" * 26, p)
+    h = _host(p)
+    try:
+        h.start()
+        import threading
+
+        pid = "00112233445566aa"
+        c = PhoneClient("127.0.0.1", h.address[1], h.code, h.host_id.hex(),
+                        phone_id_hex=pid, approval_timeout_s=10.0)
+        result = {}
+        t = threading.Thread(target=lambda: result.setdefault("ok", c.connect(10.0)))
+        t.start()
+        assert wait_until(lambda: h.pending_approval() is not None, 3.0)
+        assert h.pending_approval()["phone_id"] == pid
+        # The phone was told to wait, not refused.
+        assert wait_until(lambda: c.approval_pending, 3.0)
+        assert not c.rejected
+        assert h.client_addr is None
+        assert h.approve_pending() == pid
+        t.join(8.0)
+        assert result.get("ok") is True
+        assert pairing_mod.read_approved_phones(p) == [pid]
+        c.close()
+    finally:
+        h.stop()
+
+
+def test_approved_phone_connects_without_prompt(tmp_path):
+    p = tmp_path / "pairing.json"
+    save_pairing("0011223344556677", "a" * 26, p)
+    pid = "00112233445566bb"
+    pairing_mod.approve_phone(pid, p)
+    h = _host(p)
+    try:
+        h.start()
+        c = PhoneClient("127.0.0.1", h.address[1], h.code, h.host_id.hex(),
+                        phone_id_hex=pid)
+        assert c.connect(3.0)
+        assert h.pending_approval() is None
+        c.close()
+    finally:
+        h.stop()
+
+
+def test_old_phone_without_id_keeps_the_code_flow(tmp_path):
+    p = tmp_path / "pairing.json"
+    save_pairing("0011223344556677", "a" * 26, p)
+    h = _host(p)
+    try:
+        h.start()
+        c = PhoneClient("127.0.0.1", h.address[1], h.code, h.host_id.hex())
+        assert c.phone_id == b""
+        assert c.connect(3.0)
+        assert h.pending_approval() is None
+        c.close()
+    finally:
+        h.stop()
+
+
+def test_denied_phone_is_rejected(tmp_path):
+    p = tmp_path / "pairing.json"
+    save_pairing("0011223344556677", "a" * 26, p)
+    h = _host(p)
+    try:
+        h.start()
+        pid = "00112233445566cc"
+        c = PhoneClient("127.0.0.1", h.address[1], h.code, h.host_id.hex(),
+                        phone_id_hex=pid, approval_timeout_s=0.5)
+        import threading
+
+        result = {}
+        t = threading.Thread(target=lambda: result.setdefault("ok", c.connect(6.0)))
+        t.start()
+        assert wait_until(lambda: h.pending_approval() is not None, 3.0)
+        assert h.deny_pending() == pid
+        t.join(8.0)
+        assert result.get("ok") is False
+        assert c.rejected
+        assert c.reject_reason == REJECT_BAD_CODE
+        assert pairing_mod.read_approved_phones(p) == []
+        assert h.client_addr is None
+    finally:
+        h.stop()
+
+
+def test_waiting_phone_is_refused_after_timeout(tmp_path, monkeypatch):
+    p = tmp_path / "pairing.json"
+    save_pairing("0011223344556677", "a" * 26, p)
+    import remotecontrol.host as host_mod
+
+    monkeypatch.setattr(host_mod, "APPROVAL_TIMEOUT_S", 0.3)
+    h = _host(p)
+    try:
+        h.start()
+        pid = "00112233445566dd"
+        c = PhoneClient("127.0.0.1", h.address[1], h.code, h.host_id.hex(),
+                        phone_id_hex=pid, approval_timeout_s=1.0)
+        assert not c.connect(3.0)
+        assert c.rejected
+        assert c.reject_reason == REJECT_BAD_CODE
+        assert h.pending_approval() is None
+    finally:
+        h.stop()

@@ -27,6 +27,7 @@ object PairingStore {
     private const val KEY_BLOB = "laptop"
     private const val KEY_LIST = "laptops"
     private const val KEY_QUALITY = "quality_index"
+    private const val KEY_PHONE_ID = "phone_id"
     private const val KEYSTORE = "AndroidKeyStore"
     private const val ALIAS = "rc_pairing_key"
 
@@ -251,6 +252,19 @@ object PairingStore {
     fun resetQualityIndex(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_QUALITY).apply()
+    }
+
+    /** Phone id (16 hex chars) sent in HELLO for pairing approval (#58).
+     *  Made once and kept, so the laptop asks the user only the first time. */
+    fun phoneIdHex(ctx: Context): String {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = prefs.getString(KEY_PHONE_ID, null)
+        if (!saved.isNullOrEmpty() && saved.length == 16) return saved
+        val bytes = ByteArray(8)
+        java.security.SecureRandom().nextBytes(bytes)
+        val hex = bytes.joinToString("") { "%02x".format(it) }
+        prefs.edit().putString(KEY_PHONE_ID, hex).apply()
+        return hex
     }
 
     fun loadAutoLockOnLeave(ctx: Context): Boolean =

@@ -76,7 +76,8 @@
     <string name="status_connecting">Connecting...</string>
     <string name="action_retry">Retry</string>
     <string name="connect_phase_finding">Finding the laptop...</string>
-    <string name="connect_phase_handshake">Handshaking with the laptop...</string>
+    <string name="connect_phase_handshake">Handshaking with the laptop...</string>
+    <string name="connect_phase_approval">Waiting for approval on the laptop...</string>
     <string name="connect_phase_waiting">Waiting for the first frame...</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_ok">OK</string>

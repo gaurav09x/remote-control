@@ -89,6 +89,17 @@ def _host_name() -> str:
     return name or "This laptop"
 
 
+def _pending_approval(host) -> Optional[dict]:
+    """The phone that waits for approval (#58), or None."""
+    fn = getattr(host, "pending_approval", None)
+    if fn is None:
+        return None
+    try:
+        return fn()
+    except Exception:
+        return None
+
+
 def state_payload(host, *, running: bool = True, keep_awake: Optional[bool] = None,
                   start_at_login: Optional[bool] = None, version: str = __version__,
                   now: Optional[float] = None) -> dict:
@@ -163,6 +174,8 @@ def state_payload(host, *, running: bool = True, keep_awake: Optional[bool] = No
         "quality": quality_name(int(snap.get("quality_fps") or 0), bitrate),
         "update": getattr(host, "update_message", None) or "",
         "screen": f"{width}×{height}" if width and height else "",
+        # Pairing approval (#58): a new phone waits for the user, or None.
+        "approval": _pending_approval(host),
     }
 
 
@@ -428,6 +441,24 @@ class HostBridge:
             return {"message": "Host id copied."}
         except Exception:
             return {"message": "Copy failed. The host id is " + host_id}
+
+    def approve_phone(self) -> dict:
+        """Approve the phone that waits (#58)."""
+        if self._host is None:
+            return {"message": "The host is not ready."}
+        pid = self._host.approve_pending()
+        if pid is None:
+            return {"message": "No phone is waiting for approval."}
+        return {"message": "Phone approved. It can connect now."}
+
+    def deny_phone(self) -> dict:
+        """Refuse the phone that waits (#58)."""
+        if self._host is None:
+            return {"message": "The host is not ready."}
+        pid = self._host.deny_pending()
+        if pid is None:
+            return {"message": "No phone is waiting for approval."}
+        return {"message": "Phone denied. It cannot connect."}
 
     def end_session(self) -> dict:
         if self._on_end_session is not None:

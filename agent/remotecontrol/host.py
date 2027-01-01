@@ -51,7 +51,7 @@ from .inputs import (
 )
 from .net import format_hostport, open_udp, resolve_host
 from .pacer import pace_plan, send_paced
-from .pairing import load_or_create_pairing, read_pairing, rotate_code
+from .pairing import approve_phone, load_or_create_pairing, read_approved_phones, read_pairing, rotate_code
 from .power import POWER_LOCK, run_power
 from .private_mode import PrivateMode
 from .protocol import (
@@ -81,7 +81,9 @@ from .protocol import (
     CODEC_HEVC,
     DEFAULT_MTU,
     HEADER_SIZE,
+    REJECT_APPROVAL,
     REJECT_BAD_CODE,
+    REJECT_BUSY,
     STATS_BITRATE_MAX,
     STATS_BITRATE_MIN,
     T_AUDIO,
@@ -130,6 +132,7 @@ from .protocol import (
     pack_private,
     pack_reject_reason,
     parse_hello,
+    parse_hello_phone,
     pick_codec,
     truncate_utf8,
     unpack_audio_config,
@@ -147,6 +150,10 @@ from .stats import SampleSet
 # Capabilities the host supports. HELLO_ACK carries the ones both sides
 # share, so an old phone (no capability block) gets the short 7-byte ack.
 HOST_CAPS_FLAGS = CAP_FEEDBACK | CAP_REJECT_REASON | CAP_AUDIO | CAP_FEC | CAP_CAPTURE_SIZE
+
+# Pairing approval (#58): an unknown phone id waits this long for the user
+# to approve it on the laptop. The phone repeats HELLO during the wait.
+APPROVAL_TIMEOUT_S = 60.0
 
 # Rate control (Phase 2): forced keyframes are at least this far apart, so a
 # flood of keyframe requests cannot force a keyframe on every frame.
@@ -370,6 +377,16 @@ class Host:
         # the 128-bit token, not by this.
         self._hello_failures: dict = {}
         self._hello_blocked_until: dict = {}
+        # Pairing approval (#58): known phone ids (hex) and the one request
+        # that waits for the user. Empty when no pairing file is used.
+        self._approved_phones: set = (
+            set(read_approved_phones(self.cfg.pairing_path))
+            if self.cfg.pairing_path else set()
+        )
+        self._pending_approval: Optional[dict] = None
+        # Last phone id that was refused on the laptop; it gets REJECT_BAD_CODE.
+        self._denied_phone: Optional[str] = None
+        self._approval_lock = threading.Lock()
         # Negotiated capabilities of the current session, None for an old phone.
         self.session_caps = None
 
@@ -740,6 +757,8 @@ class Host:
             self._send_to(addr, pack_header(reject) + pack_reject_reason(REJECT_BAD_CODE))
             return
         self._hello_failures.pop(ip, None)
+        if not self._check_phone_approval(hello_plain, pkt.session, addr):
+            return
         client_caps = parse_hello(hello_plain)[1]
         if self.cfg.verbose:
             c_flags, c_codecs = client_caps if client_caps is not None else (0, ())
@@ -798,6 +817,93 @@ class Host:
             T_HELLO_ACK,
             pack_hello_ack(self.width, self.height, self.cfg.fps, session_caps),
         )
+
+    def _check_phone_approval(self, hello_plain: bytes, session: int, addr: tuple) -> bool:
+        """True when this HELLO may go on. Unknown phone ids wait (#58)."""
+        if not self.cfg.pairing_path:
+            return True
+        raw = parse_hello_phone(hello_plain)
+        if raw is None:
+            # Old phone: no phone id, keep the current single-code flow.
+            return True
+        pid = raw.hex()
+        now = time.monotonic()
+        with self._approval_lock:
+            if pid in self._approved_phones:
+                return True
+            if pid == self._denied_phone:
+                reason = REJECT_BAD_CODE
+            else:
+                p = self._pending_approval
+                if p is not None and p["phone_id"] == pid:
+                    if now >= p["deadline"]:
+                        # Nobody approved this phone in time: refuse it.
+                        self._pending_approval = None
+                        self._denied_phone = pid
+                        reason = REJECT_BAD_CODE
+                    else:
+                        reason = REJECT_APPROVAL
+                elif p is None or now >= p["deadline"]:
+                    self._pending_approval = {
+                        "phone_id": pid,
+                        "addr": addr,
+                        "deadline": now + APPROVAL_TIMEOUT_S,
+                    }
+                    if self.cfg.verbose:
+                        print(
+                            f"[host] new phone wants to connect: {pid}. "
+                            "Approve it in the host window or with: "
+                            f"pairing --approve {pid}",
+                            flush=True,
+                        )
+                    reason = REJECT_APPROVAL
+                else:
+                    # Another phone is already waiting for approval.
+                    reason = REJECT_BUSY
+        reject = Packet(type=T_HELLO_REJECT, session=session, seq=0)
+        self._send_to(addr, pack_header(reject) + pack_reject_reason(reason))
+        return False
+
+    def pending_approval(self) -> Optional[dict]:
+        """The phone waiting for approval, or None. Drops it after the timeout."""
+        with self._approval_lock:
+            p = self._pending_approval
+            if p is None:
+                return None
+            left = p["deadline"] - time.monotonic()
+            if left <= 0:
+                self._pending_approval = None
+                return None
+            return {"phone_id": p["phone_id"], "seconds_left": round(left, 1)}
+
+    def approve_pending(self) -> Optional[str]:
+        """Approve the phone that is waiting. Returns its id, or None."""
+        with self._approval_lock:
+            p = self._pending_approval
+            if p is None:
+                return None
+            pid = p["phone_id"]
+            self._pending_approval = None
+            self._approved_phones.add(pid)
+            self._denied_phone = None
+        if self.cfg.pairing_path:
+            approve_phone(pid, self.cfg.pairing_path)
+        if self.cfg.verbose:
+            print(f"[host] phone approved: {pid}", flush=True)
+        return pid
+
+    def deny_pending(self) -> Optional[str]:
+        """Refuse the phone that is waiting. Returns its id, or None."""
+        with self._approval_lock:
+            p = self._pending_approval
+            if p is None:
+                return None
+            pid = p["phone_id"]
+            self._pending_approval = None
+            self._denied_phone = pid
+        if self.cfg.verbose:
+            print(f"[host] phone denied: {pid}", flush=True)
+        return pid
 
     def _note_hello_failure(self, ip: str, now: float) -> None:
         q = self._hello_failures.setdefault(ip, deque())

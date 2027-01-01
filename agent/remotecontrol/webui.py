@@ -239,12 +239,18 @@ BODY = """
     </div>
   </div>
 </div>
+<div class="notice warn hide" id="approval" style="position:fixed;right:16px;bottom:64px;max-width:360px;z-index:10">
+  <div id="approvalText" style="margin-bottom:8px"></div>
+  <button id="approvePhone" type="button">Approve</button>
+  <button id="denyPhone" type="button" style="margin-left:8px">Deny</button>
+</div>
 <div class="notice warn hide" id="toast" style="position:fixed;right:16px;bottom:16px;max-width:340px;z-index:9"></div>
 """
 
 
 SCRIPT = r"""(function () {
   var page = 'status', busy = false, toastTimer = null, lastCode = null, lastQr = '';
+  var lastApproval = '';
   function $(id) { return document.getElementById(id); }
   function set(id, v) { var e = $(id); if (e && e.textContent !== String(v)) e.textContent = String(v); }
   function show(id, on) { var e = $(id); if (e) e.classList.toggle('hide', !on); }
@@ -399,6 +405,15 @@ SCRIPT = r"""(function () {
     set('vCapture', c.capture);
     set('vScreen', s.screen);
     set('vQuality', s.quality + ' · ' + c.fps + ' fps · ' + s.mbps.toFixed(1) + ' Mbps');
+    var ap = s.approval;
+    var apKey = ap ? ap.phone_id : '';
+    show('approval', !!ap);
+    if (ap) {
+      set('approvalText', 'New phone wants to connect. Approve it? (' +
+        Math.ceil(ap.seconds_left) + ' s left)');
+    }
+    if (apKey && apKey !== lastApproval) toast('New phone wants to connect. Approve it?');
+    lastApproval = apKey;
     if (s.update) toast(s.update);
   }
   function poll() {
@@ -425,6 +440,8 @@ SCRIPT = r"""(function () {
     $('rotate').addEventListener('click', function () { call('rotate_code'); });
     $('copyId').addEventListener('click', function () { call('copy_host_id'); });
     $('endSession').addEventListener('click', function () { call('end_session'); });
+    $('approvePhone').addEventListener('click', function () { call('approve_phone'); });
+    $('denyPhone').addEventListener('click', function () { call('deny_phone'); });
     $('endSession2').addEventListener('click', function () { call('end_session'); });
     $('pause').addEventListener('click', function () { call('toggle_pause'); });
     document.addEventListener('keydown', function (ev) { if (ev.key === 'F5') { ev.preventDefault(); poll(); } });

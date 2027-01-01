@@ -321,10 +321,33 @@ def unpack_caps(data: bytes):
     return flags, tuple(data[CAPS_HEAD_SIZE:CAPS_HEAD_SIZE + count])
 
 
+PHONE_ID_SIZE = 8
+
+
 def pack_hello(flags: int = CAP_FEEDBACK | CAP_REJECT_REASON,
-               codecs=(CODEC_H264,)) -> bytes:
-    """HELLO payload: protocol version byte + capability block."""
-    return bytes([PROTO_VERSION]) + pack_caps(flags, codecs)
+               codecs=(CODEC_H264,), phone_id: bytes = b"") -> bytes:
+    """HELLO payload: protocol version byte + capability block.
+
+    A phone may append an 8-byte phone id after the capability block (#58).
+    Old hosts ignore the extra bytes; old phones send none.
+    """
+    out = bytes([PROTO_VERSION]) + pack_caps(flags, codecs)
+    if phone_id:
+        if len(phone_id) != PHONE_ID_SIZE:
+            raise ValueError("phone_id must be 8 bytes")
+        out += phone_id
+    return out
+
+
+def parse_hello_phone(payload: bytes):
+    """Phone id (8 bytes) from a HELLO payload, or None when absent."""
+    caps = unpack_caps(payload[1:]) if payload else None
+    if caps is None:
+        return None
+    start = 1 + CAPS_HEAD_SIZE + len(caps[1])
+    if len(payload) < start + PHONE_ID_SIZE:
+        return None
+    return bytes(payload[start:start + PHONE_ID_SIZE])
 
 
 def parse_hello(payload: bytes):

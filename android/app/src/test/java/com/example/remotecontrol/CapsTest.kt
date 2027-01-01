@@ -40,6 +40,18 @@ class CapsTest {
     }
 
     @Test
+    fun helloWithPhoneIdAppendsEightBytes() {
+        val pid = ByteArray(8) { (0x10 + it).toByte() }
+        val plain = packHello()
+        val withId = packHello(CAP_FEEDBACK or CAP_REJECT_REASON, listOf(CODEC_H264), pid)
+        assertEquals(plain.size + 8, withId.size)
+        assertEquals(plain.toList(), withId.copyOfRange(0, plain.size).toList())
+        assertEquals(pid.toList(), withId.copyOfRange(plain.size, withId.size).toList())
+        // The caps block still parses the same with the extra id bytes.
+        assertEquals(CAP_FEEDBACK or CAP_REJECT_REASON, unpackCaps(withId, 1)!!.flags)
+    }
+
+    @Test
     fun helloAckOldAndNewPayloadsParse() {
         val old = packHelloAck(1280, 720, 60)
         assertEquals(7, old.size)

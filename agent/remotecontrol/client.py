@@ -36,6 +36,7 @@ from .protocol import (
     CODEC_HEVC,
     DEFAULT_MTU,
     HEADER_SIZE,
+    REJECT_APPROVAL,
     T_AUDIO,
     T_AUDIO_CONFIG,
     T_AUDIO_STATE,
@@ -150,6 +151,8 @@ class PhoneClient:
         direct_timeout_s: float = 1.5,
         idle_after_s: float = 0.0,
         adaptive: bool = False,
+        phone_id_hex: str = "",
+        approval_timeout_s: float = 65.0,
     ):
         # Direct target (host:port) if given; with a relay room the host's
         # public address can also come from the relay.
@@ -167,6 +170,11 @@ class PhoneClient:
         self.path: Optional[str] = None
         self.code = code
         self.host_id = bytes.fromhex(host_id_hex)
+        # Pairing approval (#58): the 8-byte id this phone sends in HELLO.
+        # Empty sends the old HELLO with no id, so the host lets it in.
+        self.phone_id = bytes.fromhex(phone_id_hex) if phone_id_hex else b""
+        self.approval_timeout_s = approval_timeout_s
+        self.approval_pending = False
         self.mtu = mtu
         # Idle-aware streaming: after this many seconds without input the
         # client sends T_IDLE(1); the next input sends T_IDLE(0). 0 = off.
@@ -298,12 +306,15 @@ class PhoneClient:
             elif msg.get("t") == "error":
                 return
 
-    def _hello_on_path(self, hello: bytes, target: tuple, t0: int, until: float) -> bool:
+    def _hello_on_path(self, hello: bytes, target: tuple, t0: int,
+                       until: float, approve_until: float = 0.0) -> bool:
         """Send HELLO to one target until HELLO_ACK or the time runs out."""
         next_send = 0.0
         while True:
             now = time.monotonic()
-            if now >= until:
+            # While the laptop asks its user (#58), keep waiting.
+            end = approve_until if self.approval_pending else until
+            if now >= max(until, end):
                 return False
             if now >= next_send:
                 try:
@@ -322,8 +333,14 @@ class PhoneClient:
             if len(data) >= HEADER_SIZE:
                 plain = unpack_header(data)
                 if plain.type == T_HELLO_REJECT and plain.session == self.session:
+                    reason = parse_reject_reason(data)
+                    self.reject_reason = reason
+                    if reason == REJECT_APPROVAL and time.monotonic() < approve_until:
+                        # New phone (#58): the laptop asks its user. Keep
+                        # sending HELLO until the user answers.
+                        self.approval_pending = True
+                        continue
                     self.rejected = True
-                    self.reject_reason = parse_reject_reason(data)
                     return False
             if self._open_hello_ack(data, t0):
                 return True
@@ -338,7 +355,10 @@ class PhoneClient:
         """
         t0 = time.monotonic_ns()
         deadline = time.monotonic() + timeout_s
-        hello = self.c2h.seal(T_HELLO, pack_hello(CLIENT_CAPS_FLAGS, CLIENT_CODECS))
+        approve_until = time.monotonic() + self.approval_timeout_s
+        hello = self.c2h.seal(
+            T_HELLO, pack_hello(CLIENT_CAPS_FLAGS, CLIENT_CODECS, self.phone_id)
+        )
         if self.relay_addr is not None and self.room:
             self._join_relay(min(deadline, time.monotonic() + 1.0))
         direct = self.direct_addr or self.relay_host_addr
@@ -346,14 +366,14 @@ class PhoneClient:
             phase_end = deadline
             if self.relay_addr is not None:
                 phase_end = min(deadline, time.monotonic() + self.direct_timeout_s)
-            if self._hello_on_path(hello, direct, t0, phase_end):
+            if self._hello_on_path(hello, direct, t0, phase_end, approve_until):
                 self.host_addr = direct
                 self.path = "direct"
                 return True
             if self.rejected:
                 return False
         if self.relay_addr is not None:
-            if self._hello_on_path(hello, self.relay_addr, t0, deadline):
+            if self._hello_on_path(hello, self.relay_addr, t0, deadline, approve_until):
                 self.host_addr = self.relay_addr
                 self.path = "relay"
                 return True

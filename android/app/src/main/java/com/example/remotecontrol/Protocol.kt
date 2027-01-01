@@ -161,7 +161,17 @@ fun unpackCaps(data: ByteArray, offset: Int = 0): Caps? {
 fun packHello(
     flags: Int = CAP_FEEDBACK or CAP_REJECT_REASON,
     codecs: List<Int> = listOf(CODEC_H264),
-): ByteArray = byteArrayOf(PROTO_VERSION.toByte()) + packCaps(flags, codecs)
+    phoneId: ByteArray? = null,
+): ByteArray {
+    val base = byteArrayOf(PROTO_VERSION.toByte()) + packCaps(flags, codecs)
+    // Pairing approval (#58): 8-byte phone id after the capability block.
+    // Old hosts ignore it; a null id sends the old HELLO.
+    if (phoneId == null) return base
+    require(phoneId.size == PHONE_ID_SIZE) { "phone id must be 8 bytes" }
+    return base + phoneId
+}
+
+const val PHONE_ID_SIZE = 8
 
 /** Returns (protocol version, caps); caps is null for an old phone. */
 fun parseHello(payload: ByteArray): Pair<Int, Caps?> {
