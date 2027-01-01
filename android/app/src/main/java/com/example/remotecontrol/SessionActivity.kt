@@ -27,6 +27,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -117,6 +118,12 @@ class SessionActivity : Activity() {
     private var privateWanted = false
     // #129: view-only switch state.
     private var viewOnly = false
+    // #262 D1: touchpad mode (relative pointer) and its pointer position.
+    private var touchpadMode = false
+    private var padX = 32768
+    private var padY = 32768
+    private var padTwoTap = false
+    private var padTwoTapDone = false
     // #137: sound switch state and last host AUDIO_STATE byte.
     private var audioWanted = false
     private var audioState = AUDIO_STATE_OFF
@@ -220,6 +227,7 @@ class SessionActivity : Activity() {
         private const val HIDE_OVERLAYS_MS = 4000L
         private const val REVEAL_EDGE_PX = 40f
         private const val REVEAL_DISTANCE_PX = 48f
+        private const val PAD_DRAG_HOLD_MS = 150L
         private const val MODE_NONE = 0
         private const val MODE_UNDECIDED = 1
         private const val MODE_PINCH = 2
@@ -456,6 +464,22 @@ class SessionActivity : Activity() {
             panY = 0f
             updateVideoLayout()
         }
+        val touchpadSwitch = findViewById<CheckBox>(R.id.touchpadSwitch)
+        touchpadSwitch.isChecked = touchpadMode
+        touchpadSwitch.setOnCheckedChangeListener { _, checked ->
+            if (touchpadMode && !checked && dragging) {
+                session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
+            }
+            touchpadMode = checked
+            dragging = false
+            multiTouch = false
+            padTwoTap = false
+            padTwoTapDone = false
+            revealPending = false
+            gestureMode = MODE_NONE
+            updateTouchpadLabel()
+        }
+        updateTouchpadLabel()
         findViewById<Button>(R.id.panelViewOnlyButton).setOnClickListener {
             viewOnly = !viewOnly
             session.viewOnly = viewOnly
@@ -607,6 +631,11 @@ class SessionActivity : Activity() {
         } else {
             showControls()
         }
+    }
+
+    private fun updateTouchpadLabel() {
+        findViewById<TextView>(R.id.panelInputHint).text =
+            getString(if (touchpadMode) R.string.panel_input_touchpad_hint else R.string.panel_input_hint)
     }
 
     private fun updateViewOnlyLabel() {
@@ -1877,6 +1906,12 @@ class SessionActivity : Activity() {
             }
             return
         }
+        // #262 D1: touchpad mode sends relative mouse moves and handles the
+        // edge reveal itself, so it runs before the direct touch reveal.
+        if (touchpadMode) {
+            handleTouchpad(event)
+            return
+        }
         // A gesture that started in the bottom edge strip while the controls
         // are hidden: swipe up shows the controls, a plain tap still clicks.
         if (revealPending) {
@@ -2014,6 +2049,129 @@ class SessionActivity : Activity() {
                 }
                 dragging = false
                 multiTouch = false
+                gestureMode = MODE_NONE
+            }
+        }
+    }
+
+    /** #262 D1: relative pointer touchpad. Tap = left, two-finger tap = right,
+     *  hold then drag = left drag, two-finger vertical drag = wheel. */
+    private fun handleTouchpad(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                lastX = event.x
+                lastY = event.y
+                downTime = event.eventTime
+                movedDist = 0f
+                dragging = false
+                multiTouch = false
+                padTwoTap = false
+                padTwoTapDone = false
+                gestureMode = MODE_NONE
+                wheelAccum = 0f
+                revealPending = controls.visibility != View.VISIBLE &&
+                    event.y >= surfaceView.height - REVEAL_EDGE_PX
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (dragging) {
+                    session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
+                    dragging = false
+                }
+                revealPending = false
+                // A third finger is no longer a two-finger tap.
+                if (event.pointerCount > 2) padTwoTap = false
+                multiTouch = true
+                if (event.pointerCount >= 2) {
+                    startDist = pointerDistance(event).coerceAtLeast(1f)
+                    startMidX = pointerMidX(event)
+                    startMidY = pointerMidY(event)
+                    startAvgY = pointerAvgY(event)
+                    lastWheelY = startAvgY
+                    wheelAccum = 0f
+                    startZoom = zoom
+                    startPanX = panX
+                    startPanY = panY
+                    startViewLeft = videoLeft()
+                    startViewTop = videoTop()
+                    startViewW = (baseFitW * zoom).coerceAtLeast(1f)
+                    startViewH = (baseFitH * zoom).coerceAtLeast(1f)
+                    gestureMode = MODE_UNDECIDED
+                    padTwoTap = true
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (multiTouch || event.pointerCount >= 2) {
+                    padTwoTap = false
+                    if (event.pointerCount >= 2) handleTwoFingerMove(event)
+                } else {
+                    val dx = event.x - lastX
+                    val dy = event.y - lastY
+                    lastX = event.x
+                    lastY = event.y
+                    movedDist += hypot(dx, dy)
+                    if (revealPending) {
+                        if (downY - event.y > REVEAL_DISTANCE_PX) {
+                            revealPending = false
+                            showControls()
+                        }
+                        return
+                    }
+                    if (!dragging && movedDist > touchSlop) {
+                        if (event.eventTime - downTime >= PAD_DRAG_HOLD_MS) {
+                            dragging = true
+                            session.sendMouseButton(MOUSE_LEFT, true, padX, padY)
+                        }
+                    }
+                    val (nx, ny) = SessionUi.touchpadMove(
+                        padX, padY, dx, dy,
+                        surfaceView.width.toFloat(), surfaceView.height.toFloat(),
+                    )
+                    padX = nx
+                    padY = ny
+                    session.sendMouseMove(padX, padY)
+                }
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                // Wait for the last finger up before a right click.
+                if (padTwoTap && gestureMode == MODE_UNDECIDED && !dragging) {
+                    padTwoTapDone = true
+                }
+                padTwoTap = false
+                gestureMode = MODE_NONE
+            }
+            MotionEvent.ACTION_UP -> {
+                if (revealPending) {
+                    revealPending = false
+                    if (movedDist < touchSlop) {
+                        session.sendMouseButton(MOUSE_LEFT, true, padX, padY)
+                        session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
+                    }
+                } else if (multiTouch && padTwoTapDone && !dragging) {
+                    // Two-finger tap, last finger up: right click at the pointer.
+                    session.sendMouseButton(MOUSE_RIGHT, true, padX, padY)
+                    session.sendMouseButton(MOUSE_RIGHT, false, padX, padY)
+                } else if (!multiTouch && dragging) {
+                    session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
+                } else if (!multiTouch && !dragging) {
+                    session.sendMouseButton(MOUSE_LEFT, true, padX, padY)
+                    session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
+                }
+                dragging = false
+                multiTouch = false
+                padTwoTap = false
+                padTwoTapDone = false
+                gestureMode = MODE_NONE
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (dragging) {
+                    session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
+                }
+                dragging = false
+                multiTouch = false
+                padTwoTap = false
+                padTwoTapDone = false
                 gestureMode = MODE_NONE
             }
         }

@@ -257,7 +257,7 @@ pinch = zoom 80%..400%, two-finger drag = pan when zoomed. The host gets
 MOUSE_MOVE, MOUSE_BUTTON and WHEEL.
 
 Gaps to build, one PR each:
-- D1. Touchpad mode (`Cursor Mode`): a switch in the Input page over the
+- D1. [done] Touchpad mode (`Cursor Mode`): a switch in the Input page over the
   current `Touch mode: Direct touch` line. In Touchpad mode a finger move
   sends relative mouse moves (scale by a fixed factor, no absolute jump).
   Tap = left click. Two-finger tap = right click. One-finger drag after a

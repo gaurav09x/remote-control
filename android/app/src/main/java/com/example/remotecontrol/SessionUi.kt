@@ -61,6 +61,38 @@ object SessionUi {
     fun idleDue(viewOnly: Boolean, idle: Boolean, lastInputNs: Long, nowNs: Long, idleAfterNs: Long): Boolean =
         !viewOnly && !idle && lastInputNs > 0 && nowNs - lastInputNs > idleAfterNs
 
+    /** Touchpad mode (#262, D1): fixed gain for one-finger relative moves. */
+    const val TOUCHPAD_GAIN = 1.5f
+
+    /** Wheel step size in screen pixels: one notch per 24 px. */
+    const val WHEEL_STEP_PX = 24f
+
+    /**
+     * Touchpad move: add a finger move (in screen pixels) to the pointer
+     * position (normalized 0..65535) and clamp it to the screen.
+     */
+    fun touchpadMove(
+        x: Int,
+        y: Int,
+        dxPx: Float,
+        dyPx: Float,
+        width: Float,
+        height: Float,
+        gain: Float = TOUCHPAD_GAIN,
+    ): Pair<Int, Int> {
+        if (width <= 0f || height <= 0f) return x to y
+        val nx = (x + (dxPx / width) * 65535f * gain).toInt().coerceIn(0, 65535)
+        val ny = (y + (dyPx / height) * 65535f * gain).toInt().coerceIn(0, 65535)
+        return nx to ny
+    }
+
+    /** Wheel step for the current scroll sum: -1, 0 or 1. */
+    fun wheelStep(accum: Float, stepPx: Float = WHEEL_STEP_PX): Int = when {
+        accum >= stepPx -> 1
+        accum <= -stepPx -> -1
+        else -> 0
+    }
+
     /** True when Back or Home may move the live session to the small window (#261). */
     fun enterPipOnLeave(connected: Boolean, pipSupported: Boolean, pipOn: Boolean): Boolean =
         connected && pipSupported && pipOn

@@ -331,8 +331,10 @@
     <string name="cd_panel_fullscreen">Full screen on or off</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
-    <string name="panel_input_mode">Touch mode: Direct touch</string>
-    <string name="panel_input_hint">Tap to click. Drag to select. Long press for right click.</string>
+    <string name="panel_input_mode">Touch mode: Direct touch</string>
+    <string name="panel_input_hint">Tap to click. Drag to select. Long press for right click.</string>
+    <string name="panel_touchpad">Touchpad mode</string>
+    <string name="panel_input_touchpad_hint">Move to move the pointer. Tap to click. Two-finger tap for right click. Two-finger drag to scroll.</string>
     <string name="panel_middle_click">Middle click</string>
     <string name="cd_panel_middle">Middle mouse button</string>
     <string name="panel_private_note">Blanks the laptop screen during the session.</string>
