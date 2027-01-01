@@ -655,8 +655,9 @@ class SessionActivity : Activity() {
 
     /** Send one mouse click at the last pointer position. */
     private fun clickButton(button: Int) {
-        val nx = normX(downX)
-        val ny = normY(downY)
+        // In touchpad mode the pointer is the tracked pad position, not the last touch point.
+        val nx = if (touchpadMode) padX else normX(downX)
+        val ny = if (touchpadMode) padY else normY(downY)
         session.sendMouseMove(nx, ny)
         session.sendMouseButton(button, true, nx, ny)
         session.sendMouseButton(button, false, nx, ny)
