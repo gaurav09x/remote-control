@@ -254,14 +254,33 @@ class SessionUiTest {
     }
 
     @Test
-    fun mouseButtonsShowOnlyWhenSwitchOnAndInputAllowed() {
-        // #262 D2: no dead buttons (#193): show only with the switch on.
-        assertTrue(SessionUi.mouseButtonsShown(true, false, false))
-        assertFalse(SessionUi.mouseButtonsShown(false, false, false))
-        assertFalse(SessionUi.mouseButtonsShown(true, false, true))
-        // Virtual mouse mode shows the buttons without the separate switch.
-        assertTrue(SessionUi.mouseButtonsShown(false, true, false))
-        assertFalse(SessionUi.mouseButtonsShown(false, true, true))
+    fun mouseShapeSitsNextToThePointerAndStaysInsideTheVideo() {
+        // PR 3: the floating mouse sits lower right of the arrow tip.
+        val (x, y) = SessionUi.mouseShapePosition(100f, 100f, 60f, 90f, 0f, 0f, 400f, 300f)
+        assertEquals(106f, x, 0.01f)
+        assertEquals(64f, y, 0.01f)
+        // Near the right edge it flips to the left of the arrow.
+        val (fx, _) = SessionUi.mouseShapePosition(380f, 100f, 60f, 90f, 0f, 0f, 400f, 300f)
+        assertEquals(314f, fx, 0.01f)
+        // Near the bottom edge it clamps inside the video rect.
+        val (_, by) = SessionUi.mouseShapePosition(100f, 290f, 60f, 90f, 0f, 0f, 400f, 300f)
+        assertEquals(210f, by, 0.01f)
+        // A rect smaller than the shape keeps it at the rect origin.
+        val (sx, sy) = SessionUi.mouseShapePosition(5f, 5f, 60f, 90f, 10f, 20f, 40f, 50f)
+        assertEquals(10f, sx, 0.01f)
+        assertEquals(20f, sy, 0.01f)
+    }
+
+    @Test
+    fun mouseZoneSplitsButtonsWheelAndBody() {
+        // PR 3: top third left and right buttons, centre wheel strip, rest body.
+        assertEquals(SessionUi.MouseZone.LEFT, SessionUi.mouseZone(10f, 10f, 60f, 90f))
+        assertEquals(SessionUi.MouseZone.RIGHT, SessionUi.mouseZone(50f, 10f, 60f, 90f))
+        assertEquals(SessionUi.MouseZone.WHEEL, SessionUi.mouseZone(30f, 10f, 60f, 90f))
+        assertEquals(SessionUi.MouseZone.BODY, SessionUi.mouseZone(30f, 80f, 60f, 90f))
+        assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(-1f, 10f, 60f, 90f))
+        assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(60f, 10f, 60f, 90f))
+        assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(10f, 10f, 0f, 0f))
     }
 
     @Test
