@@ -32,6 +32,9 @@ enum class ShortcutAction(val keysym: Int, val modifiers: Int) {
 /** One key and the modifiers held around it. */
 data class KeyCombo(val keysym: Int, val modifiers: Int)
 
+/** Device kinds shown in the Input page device card (#263). */
+enum class DeviceKind { GAMEPAD, KEYBOARD, MOUSE, MICROPHONE }
+
 /** Pure session screen helpers. No Android framework, so JVM tests cover them. */
 object SessionUi {
     fun pillFor(event: SessionEvent): SessionPill = when (event) {
@@ -67,6 +70,58 @@ object SessionUi {
 
     /** True when the phone may send input: touch, mouse, wheel and keys (#129). */
     fun inputAllowed(viewOnly: Boolean): Boolean = !viewOnly
+
+    /**
+     * Rows for the Input device card (#263). [keyboard], [mouse] and
+     * [gamepad] hold the connected device name, or null when there is none.
+     * Missing devices stay out. The microphone row shows only `None` until
+     * the audio work is done.
+     */
+    fun deviceRows(keyboard: String?, mouse: String?, gamepad: String?): List<Pair<DeviceKind, String?>> {
+        val rows = ArrayList<Pair<DeviceKind, String?>>()
+        if (!gamepad.isNullOrBlank()) rows.add(DeviceKind.GAMEPAD to gamepad)
+        if (!keyboard.isNullOrBlank()) rows.add(DeviceKind.KEYBOARD to keyboard)
+        if (!mouse.isNullOrBlank()) rows.add(DeviceKind.MOUSE to mouse)
+        rows.add(DeviceKind.MICROPHONE to null)
+        return rows
+    }
+
+    /**
+     * X11 keysym for an Android key code from an external keyboard (#263).
+     * Null when the key has no mapping. Codes match android.view.KeyEvent.
+     */
+    fun keyCodeToKeysym(code: Int): Int? = when (code) {
+        in 29..54 -> 'a'.code + (code - 29)
+        in 7..16 -> '0'.code + (code - 7)
+        62 -> 0x20
+        61 -> KEY_TAB
+        66 -> KEY_RETURN
+        67 -> KEY_BACKSPACE
+        111 -> KEY_ESCAPE
+        19 -> KEY_UP
+        20 -> KEY_DOWN
+        21 -> KEY_LEFT
+        22 -> KEY_RIGHT
+        in 131..142 -> KEY_F1 + (code - 131)
+        else -> null
+    }
+
+    /** X11 keysym for a gamepad button code (#263). Null when unmapped. */
+    fun gamepadToKeysym(button: Int): Int? = when (button) {
+        96 -> KEY_RETURN      // A
+        97 -> KEY_ESCAPE      // B
+        98 -> KEY_BACKSPACE   // C
+        99 -> 0x20            // X: space
+        100 -> KEY_TAB        // Y
+        102 -> KEY_LEFT       // L1
+        103 -> KEY_RIGHT      // R1
+        108 -> KEY_RETURN     // Start
+        19 -> KEY_UP
+        20 -> KEY_DOWN
+        21 -> KEY_LEFT
+        22 -> KEY_RIGHT
+        else -> null
+    }
 
     /** True when the idle timer may pause the host video stream (#129).
      *  In view-only mode no input arrives, so the timer would stop the video. */

@@ -338,6 +338,11 @@
     <string name="panel_tablet_touch">Tablet touch mode</string>
     <string name="panel_input_tablet_hint">Tap the black bars too. The bars map to the laptop edges.</string>
     <string name="panel_show_mouse_buttons">Show mouse buttons</string>
+    <string name="device_gamepad">Gamepad</string>
+    <string name="device_keyboard">Keyboard</string>
+    <string name="device_mouse">Mouse</string>
+    <string name="device_microphone">Microphone</string>
+    <string name="device_none">None</string>
     <string name="mouse_left">Left</string>
     <string name="mouse_right">Right</string>
     <string name="mouse_middle">Middle</string>

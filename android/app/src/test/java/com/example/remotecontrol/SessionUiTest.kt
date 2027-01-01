@@ -265,4 +265,47 @@ class SessionUiTest {
         // A slow move under the step size sends nothing yet.
         assertEquals(0, SessionUi.wheelSteps(10f, 0f).first)
     }
+
+    @Test
+    fun deviceRowsKeepMissingDevicesOut() {
+        // #263: only connected devices get a row; the microphone shows None.
+        val none = SessionUi.deviceRows(null, null, null)
+        assertEquals(listOf(DeviceKind.MICROPHONE to null), none)
+        val all = SessionUi.deviceRows("K400", "MX Anywhere", "Xbox pad")
+        assertEquals(listOf(
+            DeviceKind.GAMEPAD to "Xbox pad",
+            DeviceKind.KEYBOARD to "K400",
+            DeviceKind.MOUSE to "MX Anywhere",
+            DeviceKind.MICROPHONE to null,
+        ), all)
+        val kbOnly = SessionUi.deviceRows("K400", "", null)
+        assertEquals(listOf(DeviceKind.KEYBOARD to "K400", DeviceKind.MICROPHONE to null), kbOnly)
+    }
+
+    @Test
+    fun keyCodesMapToX11Keysyms() {
+        // #263: external keyboard -> X11 keysym.
+        assertEquals('a'.code, SessionUi.keyCodeToKeysym(29))
+        assertEquals('z'.code, SessionUi.keyCodeToKeysym(54))
+        assertEquals('0'.code, SessionUi.keyCodeToKeysym(7))
+        assertEquals('9'.code, SessionUi.keyCodeToKeysym(16))
+        assertEquals(0x20, SessionUi.keyCodeToKeysym(62))
+        assertEquals(KEY_RETURN, SessionUi.keyCodeToKeysym(66))
+        assertEquals(KEY_ESCAPE, SessionUi.keyCodeToKeysym(111))
+        assertEquals(KEY_LEFT, SessionUi.keyCodeToKeysym(21))
+        assertEquals(KEY_F1, SessionUi.keyCodeToKeysym(131))
+        assertEquals(KEY_F12, SessionUi.keyCodeToKeysym(142))
+        assertNull(SessionUi.keyCodeToKeysym(143))
+    }
+
+    @Test
+    fun gamepadButtonsMapToKeys() {
+        // #263: gamepad A -> Return, B -> Escape, DPAD -> arrows.
+        assertEquals(KEY_RETURN, SessionUi.gamepadToKeysym(96))
+        assertEquals(KEY_ESCAPE, SessionUi.gamepadToKeysym(97))
+        assertEquals(0x20, SessionUi.gamepadToKeysym(99))
+        assertEquals(KEY_UP, SessionUi.gamepadToKeysym(19))
+        assertEquals(KEY_LEFT, SessionUi.gamepadToKeysym(21))
+        assertNull(SessionUi.gamepadToKeysym(999))
+    }
 }

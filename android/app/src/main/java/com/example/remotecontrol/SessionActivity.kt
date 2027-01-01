@@ -20,6 +20,8 @@ import android.os.SystemClock
 import android.content.res.Configuration
 import android.util.Rational
 import android.view.Gravity
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -131,6 +133,15 @@ class SessionActivity : Activity() {
     private var audioWanted = false
     private var audioState = AUDIO_STATE_OFF
     private val mainHandler = Handler(Looper.getMainLooper())
+    // #263: connected external device names shown in the Input page.
+    private var extKeyboard: String? = null
+    private var extMouse: String? = null
+    private var extGamepad: String? = null
+    private val inputDeviceListener = object : android.hardware.input.InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) { refreshExternalDevices() }
+        override fun onInputDeviceRemoved(deviceId: Int) { refreshExternalDevices() }
+        override fun onInputDeviceChanged(deviceId: Int) { refreshExternalDevices() }
+    }
 
     // Connection details (kept for reconnects)
     private var host = ""
@@ -512,6 +523,7 @@ class SessionActivity : Activity() {
             updateMouseButtons()
         }
         updateMouseButtons()
+        refreshExternalDevices()
         privateButton = findViewById(R.id.privateButton)
         privateButton?.setOnClickListener {
             privateWanted = !privateWanted
@@ -692,6 +704,108 @@ class SessionActivity : Activity() {
         session.sendMouseMove(nx, ny)
         session.sendMouseButton(button, true, nx, ny)
         session.sendMouseButton(button, false, nx, ny)
+    }
+
+    /** #263: read the connected external devices and redraw the Input page rows. */
+    private fun refreshExternalDevices() {
+        var keyboard: String? = null
+        var mouse: String? = null
+        var gamepad: String? = null
+        for (id in InputDevice.getDeviceIds()) {
+            val d = InputDevice.getDevice(id) ?: continue
+            val src = d.sources
+            if ((src and InputDevice.SOURCE_KEYBOARD) != 0 && keyboard == null) keyboard = d.name.toString()
+            if ((src and InputDevice.SOURCE_MOUSE) != 0 && mouse == null) mouse = d.name.toString()
+            if ((src and InputDevice.SOURCE_GAMEPAD) != 0 && gamepad == null) gamepad = d.name.toString()
+        }
+        extKeyboard = keyboard
+        extMouse = mouse
+        extGamepad = gamepad
+        updateDeviceRows()
+    }
+
+    /** #263: rows for the Input device card. Missing devices stay out. */
+    private fun updateDeviceRows() {
+        val list = findViewById<LinearLayout>(R.id.panelDeviceList)
+        list.removeAllViews()
+        val rows = SessionUi.deviceRows(extKeyboard, extMouse, extGamepad)
+        for ((kind, name) in rows) {
+            val label = getString(when (kind) {
+                DeviceKind.GAMEPAD -> R.string.device_gamepad
+                DeviceKind.KEYBOARD -> R.string.device_keyboard
+                DeviceKind.MOUSE -> R.string.device_mouse
+                DeviceKind.MICROPHONE -> R.string.device_microphone
+            })
+            val line = LinearLayout(this)
+            line.orientation = LinearLayout.HORIZONTAL
+            line.minimumHeight = resources.getDimensionPixelSize(R.dimen.target_min)
+            val left = TextView(this)
+            left.text = label
+            left.textSize = 14f
+            left.setTextColor(getColor(R.color.rc_text))
+            left.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            val right = TextView(this)
+            right.text = name ?: getString(R.string.device_none)
+            right.textSize = 14f
+            right.setTextColor(getColor(if (name == null) R.color.rc_dim else R.color.rc_text))
+            right.gravity = Gravity.END
+            line.addView(left)
+            line.addView(right)
+            list.addView(line)
+        }
+    }
+
+    /** #263: external keyboard keys go to the laptop, not to the phone UI. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val d = event.device
+        if (d != null && event.deviceId >= 0) {
+            val src = d.sources
+            val keysym = when {
+                (src and InputDevice.SOURCE_KEYBOARD) != 0 -> {
+                    // Keep phone text entry: keys typed in the text field stay local.
+                    if (currentFocus is EditText) return super.dispatchKeyEvent(event)
+                    SessionUi.keyCodeToKeysym(event.keyCode)
+                }
+                (src and InputDevice.SOURCE_GAMEPAD) != 0 -> SessionUi.gamepadToKeysym(event.keyCode)
+                else -> null
+            }
+            if (keysym != null && connected && !viewOnly) {
+                var mods = 0
+                if (event.isShiftPressed) mods = mods or MOD_SHIFT
+                if (event.isCtrlPressed) mods = mods or MOD_CTRL
+                if (event.isAltPressed) mods = mods or MOD_ALT
+                if (event.isMetaPressed) mods = mods or MOD_SUPER
+                when (event.action) {
+                    KeyEvent.ACTION_DOWN -> session.sendKey(keysym, true, mods)
+                    KeyEvent.ACTION_UP -> session.sendKey(keysym, false, mods)
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** #263: external mouse hover and wheel go to the laptop. */
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        val d = event.device
+        if (d != null && event.deviceId >= 0 && (d.sources and InputDevice.SOURCE_MOUSE) != 0 && connected && !viewOnly) {
+            when (event.action) {
+                MotionEvent.ACTION_HOVER_MOVE -> {
+                    session.sendMouseMove(normX(event.x), normY(event.y))
+                    return true
+                }
+                MotionEvent.ACTION_SCROLL -> {
+                    // X11 buttons 4/5 are up/down, so a positive scroll y moves the page down.
+                    val vy = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                    val vx = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+                    val dx = if (vx > 0.5f) 1 else if (vx < -0.5f) -1 else 0
+                    val dy = if (vy > 0.5f) 1 else if (vy < -0.5f) -1 else 0
+                    if (dx != 0 || dy != 0) session.sendWheel(dx, dy)
+                    return true
+                }
+            }
+        }
+        return super.dispatchGenericMotionEvent(event)
     }
 
     private fun updatePrivateLabel() {
@@ -2312,6 +2426,19 @@ class SessionActivity : Activity() {
 
     private fun stopKeepAlive() {
         stopService(Intent(this, SessionKeepAliveService::class.java))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val im = getSystemService(Context.INPUT_SERVICE) as android.hardware.input.InputManager
+        im.registerInputDeviceListener(inputDeviceListener, mainHandler)
+        refreshExternalDevices()
+    }
+
+    override fun onPause() {
+        val im = getSystemService(Context.INPUT_SERVICE) as android.hardware.input.InputManager
+        im.unregisterInputDeviceListener(inputDeviceListener)
+        super.onPause()
     }
 
     override fun onDestroy() {

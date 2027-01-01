@@ -114,7 +114,8 @@ Checked against the GitHub issues on 2026-12-31.
 - [x] Phase 2: #260 mute host button (PR #271)
 - [x] Phase 3: audio (#137) — design (PR #276), protocol (PR #287), host (PR #289), Android (PRs #291, #293). Real phone checked: playback, mute, stop at session end. Still open: sync within 100 ms, Bluetooth route, sound heard by ear
 - [ ] Phase 4: file transfer (#138) — design note done (PR #277), pairing approval #58 (#304), protocol behind `CAP_FILE_TRANSFER` (#305), host receiver behind `--file-transfer` (#306), Android Files sheet with send picker and progress (#307); host window progress row open
-- [ ] Phase 5: input modes (#262) and external devices (#263) — open
+- [ ] Phase 5: input modes (#262) and external devices (#263) — input modes open; external devices (#263) done: Input page device rows, external keyboard and mouse forwarding, gamepad to keys (PR open), real phone check open
+
 - [ ] Phase 6: quick launch (#264), saved-card state (#265), relay and PAKE — open
 
 ## Host window visual design
@@ -308,6 +309,18 @@ with `None`.
 - Wireframe: Input page rows in one card: Gamepad, Keyboard, Mouse and
   Microphone. Each row: icon, name (14 sp), state word right (`None` dim, or
   the device name). Rows for missing devices stay out.
+  Built: the Input page has a device card under the switches. It lists
+  the connected Gamepad, Keyboard and Mouse from the Android
+  `InputDevice` list, with the device name as the state word, and a
+  Microphone row that shows `None` until the audio work. Rows for
+  missing devices stay out and the card updates when a device is
+  added or removed. An external keyboard sends keys and modifiers
+  (letters, digits, punctuation, Enter, Esc, Tab, Bksp, arrows,
+  F1-F24), and an external mouse sends hover moves, buttons and wheel
+  through the existing MOUSE_MOVE, MOUSE_BUTTON and WHEEL messages.
+  A gamepad maps to keys (A Enter, B Esc, X Space, Y Tab, L1/R1 Left
+  and Right, Start Enter, DPAD arrows). Keys typed in the text field
+  stay local. No wire change.
 
 ### F. Quick Launch and Terminal (#264, Phase 6, protocol change)
 Video: `Quick Launch` with `+ Add`, and `Terminal` in Quick Actions.
@@ -331,7 +344,8 @@ Already built and tested (real phone, host wheel counter rose):
 Open gaps (all in D above):
 - Touchpad (relative pointer) mode, D1.
 - On-screen mouse buttons, D2.
-- External mouse and keyboard on the phone, E (#263).
+- External mouse and keyboard on the phone, E (#263): built, real
+  phone check open.
 
 ### Not in this plan
 - Pro items (Custom, 4K, Match Local Display, Universal Screen), auto unlock
