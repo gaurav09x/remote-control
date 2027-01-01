@@ -1,6 +1,6 @@
 # File transfer design
 
-Status: design note. No code yet. Closes #138 when merged.
+Status: in progress. Protocol codecs and the host receiver are in. The Android step and the host window progress row are open. Closes #138 when merged.
 
 ## Goal
 

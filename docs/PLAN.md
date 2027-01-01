@@ -113,7 +113,7 @@ Checked against the GitHub issues on 2026-12-31.
 - [x] Phase 2: #259 capture resolution list (PR #278)
 - [x] Phase 2: #260 mute host button (PR #271)
 - [x] Phase 3: audio (#137) — design (PR #276), protocol (PR #287), host (PR #289), Android (PRs #291, #293). Real phone checked: playback, mute, stop at session end. Still open: sync within 100 ms, Bluetooth route, sound heard by ear
-- [ ] Phase 4: file transfer (#138) — design note done (PR #277), pairing approval #58 (#304), protocol behind `CAP_FILE_TRANSFER` (#305); host and Android steps open
+- [ ] Phase 4: file transfer (#138) — design note done (PR #277), pairing approval #58 (#304), protocol behind `CAP_FILE_TRANSFER` (#305), host receiver behind `--file-transfer` (this PR); Android step open
 - [ ] Phase 5: input modes (#262) and external devices (#263) — open
 - [ ] Phase 6: quick launch (#264), saved-card state (#265), relay and PAKE — open
 

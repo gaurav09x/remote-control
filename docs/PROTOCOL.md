@@ -222,8 +222,10 @@ the phone sends none, so an old phone keeps the single-code flow.
 ### File transfer (#138)
 
 These packets need `CAP_FILE_TRANSFER` (`0x08`) on both sides in the
-handshake. Both sides keep it off for now, so an old peer never sees them.
-See `docs/FILE_TRANSFER_DESIGN.md` for the full flow.
+handshake. Both sides keep it off by default, so an old peer never sees them.
+The host turns its flag on only with `--file-transfer` and handles these
+packets only when the session negotiated the flag. See
+`docs/FILE_TRANSFER_DESIGN.md` for the full flow.
 
 - `xid` is a random u32 chosen by the sender for one transfer.
 - `FILE_OFFER.name` is a base name in UTF-8, 1 to 255 bytes. It has no

@@ -192,6 +192,8 @@ def cmd_host(args) -> int:
         relay_addr=relay_addr,
         relay_room=args.room or None,
         update_check=not getattr(args, "no_update_check", False),
+        file_transfer=bool(getattr(args, "file_transfer", False)),
+        files_dir=(getattr(args, "files_dir", "") or None),
     )
     try:
         host = Host(cfg)
@@ -572,6 +574,8 @@ def build_parser() -> argparse.ArgumentParser:
     h.add_argument("--duration", type=float, default=0.0, help="seconds; 0 = run until stopped")
     h.add_argument("--no-update-check", action="store_true", help="do not ask GitHub for a newer release")
     h.add_argument("--lock-on-disconnect", action="store_true", help="lock the laptop screen when the phone closes the session (#258)")
+    h.add_argument("--file-transfer", action="store_true", help="accept files from the phone into the save folder (#138, off by default)")
+    h.add_argument("--files-dir", default="", help="folder for received files (with --file-transfer; default: Downloads/RemoteControl)")
     h.set_defaults(func=cmd_host)
 
     pr = sub.add_parser("pairing", help="show the saved host id and code; --rotate makes a new code")

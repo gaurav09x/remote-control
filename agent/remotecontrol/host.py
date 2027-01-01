@@ -10,6 +10,7 @@ import time
 import warnings
 from collections import deque
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -35,6 +36,7 @@ from .crypto import (
     relay_room_auth,
 )
 from .encoder import H264Encoder, contains_hevc_keyframe, contains_idr, is_hevc_name
+from .files import FileReceiver
 from .injector import Injector, create_injector
 from .inputs import (
     EV_CLOSE,
@@ -77,6 +79,7 @@ from .protocol import (
     CAP_CAPTURE_SIZE,
     CAP_FEC,
     CAP_FEEDBACK,
+    CAP_FILE_TRANSFER,
     CAP_REJECT_REASON,
     CAPTURE_SIZE_BAD,
     CAPTURE_SIZE_NOT_SUPPORTED,
@@ -102,6 +105,10 @@ from .protocol import (
     T_CLIPBOARD_GET,
     T_CLIPBOARD_SET,
     T_CURSOR,
+    T_FILE_CANCEL,
+    T_FILE_CHUNK,
+    T_FILE_DONE,
+    T_FILE_OFFER,
     T_HELLO,
     T_HELLO_ACK,
     T_HELLO_REJECT,
@@ -155,7 +162,13 @@ from .stats import SampleSet
 
 # Capabilities the host supports. HELLO_ACK carries the ones both sides
 # share, so an old phone (no capability block) gets the short 7-byte ack.
-HOST_CAPS_FLAGS = CAP_FEEDBACK | CAP_REJECT_REASON | CAP_AUDIO | CAP_FEC | CAP_CAPTURE_SIZE
+HOST_CAPS_FLAGS = (
+    CAP_FEEDBACK | CAP_REJECT_REASON | CAP_AUDIO | CAP_FEC | CAP_CAPTURE_SIZE
+)
+# File transfer (#138) stays off until the Android side ships. The host
+# answers these packets only when HostConfig.file_transfer is on and the
+# phone also lists CAP_FILE_TRANSFER.
+HOST_CAPS_FLAGS_FILES = HOST_CAPS_FLAGS | CAP_FILE_TRANSFER
 
 # Pairing approval (#58): an unknown phone id waits this long for the user
 # to approve it on the laptop. The phone repeats HELLO during the wait.
@@ -323,6 +336,11 @@ class HostConfig:
     audio_capture: Optional[object] = None
     # Opus encoder from the allowlist (libopus only).
     audio_encoder: str = "libopus"
+    # File transfer (#138): on only when the user sets --file-transfer.
+    # Off by default until the Android side ships (C step 4).
+    file_transfer: bool = False
+    # Save folder for received files. None means Downloads/RemoteControl.
+    files_dir: Optional[str] = None
 
 
 class Host:
@@ -510,10 +528,17 @@ class Host:
         self._audio_lock = threading.Lock()
         self._audio_capture_obj = None
         self._audio_encoder_obj = None
+        # File transfer (#138, C step 3): host-side receiver. Off by default.
+        self.files = FileReceiver(
+            save_dir=Path(self.cfg.files_dir) if self.cfg.files_dir else None,
+            queue_packet=self._send_control,
+            on_change=lambda: None,
+        )
 
     # -- lifecycle ---------------------------------------------------------
     def start(self) -> None:
         self._stop.clear()
+        self.files.start()
         self._threads = [
             threading.Thread(target=self._net_loop, name="rc-net", daemon=True),
             threading.Thread(target=self._video_loop, name="rc-video", daemon=True),
@@ -597,6 +622,7 @@ class Host:
             pass
         self._audio_requested.clear()
         self._stop.set()
+        self.files.stop()
         for t in self._threads:
             t.join(timeout=2.0)
         self._threads = []
@@ -654,6 +680,7 @@ class Host:
         self._audio_requested.clear()
         self._audio_running = False
         self._audio_bitrate_kbps = AUDIO_BITRATE_DEFAULT_KBPS
+        self.files.drop_active()
         self._last_frame = None
         with self._keyframe_lock:
             self._keyframe_wanted = True
@@ -773,8 +800,9 @@ class Host:
                 f"codecs={codec_names(c_codecs)}",
                 flush=True,
             )
+        host_flags = HOST_CAPS_FLAGS_FILES if self.cfg.file_transfer else HOST_CAPS_FLAGS
         session_caps = negotiate_caps(
-            client_caps, HOST_CAPS_FLAGS, host_codecs_for(self.cfg.encoder)
+            client_caps, host_flags, host_codecs_for(self.cfg.encoder)
         )
         if pick_codec(session_caps) == CODEC_HEVC:
             if not self._switch_codec("hevc"):
@@ -807,6 +835,9 @@ class Host:
             self._audio_running = False
             self._audio_bitrate_kbps = AUDIO_BITRATE_DEFAULT_KBPS
             self._pending_bitrate = None
+            # Received .part files stay for resume, but the active transfer
+            # belongs to the closed session and stops here.
+            self.files.drop_active()
             self.path = "relay" if self._is_relay_addr(addr) else "direct"
         with self.stats_lock:
             self.feedback_packets = 0
@@ -925,6 +956,9 @@ class Host:
 
     def _net_loop(self) -> None:
         while not self._stop.is_set():
+            # Packets the file worker raised (acks, results, cancel).
+            for ptype, payload in self.files.drain():
+                self._send_control(ptype, payload)
             try:
                 data, addr = self.sock.recvfrom(65535)
             except socket.timeout:
@@ -1098,6 +1132,19 @@ class Host:
             self._on_audio_state(payload)
         elif t == T_AUDIO_CONFIG:
             self._on_audio_config(payload)
+        elif t in (
+            T_FILE_OFFER, T_FILE_CHUNK, T_FILE_DONE, T_FILE_CANCEL
+        ):
+            # File transfer (#138): only when the session negotiated the flag.
+            if self.session_caps is not None and self.session_caps[0] & CAP_FILE_TRANSFER:
+                if t == T_FILE_OFFER:
+                    self.files.on_offer(payload)
+                elif t == T_FILE_CHUNK:
+                    self.files.on_chunk(payload)
+                elif t == T_FILE_DONE:
+                    self.files.on_done(payload)
+                else:
+                    self.files.on_cancel(payload)
         # Unknown types are ignored.
 
     def _on_feedback(self, payload: bytes) -> None:
