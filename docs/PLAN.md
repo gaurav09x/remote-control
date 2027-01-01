@@ -108,7 +108,7 @@ Checked against the GitHub issues on 2026-12-31.
 - [x] Phase 1: #256 shortcuts grid (PR #269)
 - [x] Phase 1: #257 keyboard sheet (PR #270)
 - [ ] Phase 1: #261 mini window mode (optional) — open
-- [ ] Phase 1: #129 view-only mode (optional) — open
+- [x] Phase 1: #129 view-only mode (PR #299)
 - [x] Phase 2: #258 auto-lock after session (PRs #273, #274, #275, #281)
 - [x] Phase 2: #259 capture resolution list (PR #278)
 - [x] Phase 2: #260 mute host button (PR #271)
