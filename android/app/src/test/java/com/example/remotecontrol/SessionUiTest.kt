@@ -150,6 +150,20 @@ class SessionUiTest {
     }
 
     @Test
+    fun horizontalScrollStepsFromTwoFingerDrag() {
+        // #262 D4: two-finger drag gives wheel steps on both axes, 24 px each.
+        assertEquals(1 to 6f, SessionUi.wheelSteps(30f, 0f))
+        assertEquals(-1 to -6f, SessionUi.wheelSteps(-30f, 0f))
+        // Small moves add up; the remainder carries to the next event.
+        assertEquals(0 to 10f, SessionUi.wheelSteps(10f, 0f))
+        assertEquals(0 to 20f, SessionUi.wheelSteps(10f, 10f))
+        assertEquals(1 to 6f, SessionUi.wheelSteps(10f, 20f))
+        assertEquals(0 to 0f, SessionUi.wheelSteps(0f, 0f))
+        // Large moves give more than one step.
+        assertEquals(2 to 2f, SessionUi.wheelSteps(50f, 0f))
+    }
+
+    @Test
     fun viewOnlyDropsInputAndKeepsVideoAwake() {
         // #129: input is dropped while view-only is on.
         assertTrue(SessionUi.inputAllowed(false))

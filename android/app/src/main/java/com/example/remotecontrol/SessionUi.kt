@@ -109,6 +109,17 @@ object SessionUi {
     }
 
     /**
+     * Wheel steps for a scroll drag (#262, D4). [delta] is the finger move
+     * since the last event, [accum] the remainder from earlier moves. Return
+     * the step count and the new remainder. One step is [step] pixels.
+     */
+    fun wheelSteps(delta: Float, accum: Float, step: Float = 24f): Pair<Int, Float> {
+        val total = accum + delta
+        val steps = (total / step).toInt()
+        return steps to (total - steps * step)
+    }
+
+    /**
      * Decoder gate for the session. A frame gap breaks the reference
      * frames, so after a gap skip frames until the next keyframe. Do not
      * give P-frames after a gap to the decoder.

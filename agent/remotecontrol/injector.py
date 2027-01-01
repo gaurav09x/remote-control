@@ -50,6 +50,29 @@ MODIFIER_KEYSYMS = {
 }
 _MOD_ORDER = (MOD_SHIFT, MOD_CTRL, MOD_ALT, MOD_SUPER)
 
+MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_HWHEEL = 0x1000
+
+
+def wheel_inputs(dx: int, dy: int) -> list[tuple[int, int]]:
+    """Windows (flags, mouseData) pairs for one WHEEL event (#262 D4)."""
+    out: list[tuple[int, int]] = []
+    if dy:
+        out.append((MOUSEEVENTF_WHEEL, (dy & 0xFFFF) << 16))
+    if dx:
+        out.append((MOUSEEVENTF_HWHEEL, (dx & 0xFFFF) << 16))
+    return out
+
+
+def x11_wheel_buttons(dx: int, dy: int) -> list[str]:
+    """xdotool buttons for one WHEEL event: 4/5 up/down, 6/7 left/right (#262 D4)."""
+    out: list[str] = []
+    if dy:
+        out += ["4" if dy > 0 else "5"] * min(abs(dy), 10)
+    if dx:
+        out += ["7" if dx > 0 else "6"] * min(abs(dx), 10)
+    return out
+
 
 def modifier_values(modifiers: int, table: dict[int, int]) -> list[int]:
     """Return the key codes for the modifier bits, in a fixed order."""
@@ -120,8 +143,7 @@ class X11Xdotool(Injector):
             btn = {MOUSE_LEFT: "1", MOUSE_MIDDLE: "2", MOUSE_RIGHT: "3"}.get(event.button, "1")
             self._run("mousedown" if event.pressed else "mouseup", btn)
         elif event.type == EV_WHEEL:
-            btn = "4" if event.dy > 0 else "5"
-            for _ in range(min(abs(event.dy), 10)):
+            for btn in x11_wheel_buttons(event.dx, event.dy):
                 self._run("click", btn)
         elif event.type in (EV_KEY, EV_KEY_EXT):
             for code, up in key_sequence(event.keysym, event.pressed, event.modifiers, MODIFIER_KEYSYMS):
@@ -260,7 +282,8 @@ class WinSendInput(Injector):
                 )
                 self._send_mouse(flag if event.pressed else flag << 1)
         elif event.type == EV_WHEEL:
-            self._send_mouse(0x0800, data=(event.dy & 0xFFFF) << 16)
+            for flags, data in wheel_inputs(event.dx, event.dy):
+                self._send_mouse(flags, data=data)
         elif event.type in (EV_KEY, EV_KEY_EXT):
             vk = self._vk.get(event.keysym)
             if vk:

@@ -51,7 +51,7 @@ import kotlin.math.roundToInt
  *    the next tap; a small drag marker shows)
  *  - Mid button      : middle click at the last touched point
  *  - pinch           : zoom the video (80% .. 400%) around the pinch point
- *  - two fingers drag: scroll wheel when not zoomed in, pan the zoomed view
+ *  - two fingers drag: scroll wheel (both axes) when not zoomed in, pan the zoomed view
  *  - zoom buttons    : - / + step the zoom around the screen centre
  * Touch coordinates are relative to the video view, so they stay correct at
  * any zoom and pan. Below 100% the video stays centred on the phone screen.
@@ -168,11 +168,14 @@ class SessionActivity : Activity() {
     private var dragLocked = false
     private var suppressTap = false
     private var gestureMode = MODE_NONE
-    private var wheelAccum = 0f
+    private var wheelAccumX = 0f
+    private var wheelAccumY = 0f
+    private var lastWheelX = 0f
     private var lastWheelY = 0f
     private var startDist = 0f
     private var startMidX = 0f
     private var startMidY = 0f
+    private var startAvgX = 0f
     private var startAvgY = 0f
     private var startZoom = 1f
     private var startPanX = 0f
@@ -1835,6 +1838,12 @@ class SessionActivity : Activity() {
     private fun pointerMidY(event: MotionEvent): Float =
         (event.getY(0) + event.getY(1)) / 2f + videoTop()
 
+    private fun pointerAvgX(event: MotionEvent): Float {
+        var x = 0f
+        for (i in 0 until event.pointerCount) x += event.getX(i)
+        return x / event.pointerCount
+    }
+
     private fun pointerAvgY(event: MotionEvent): Float {
         var y = 0f
         for (i in 0 until event.pointerCount) y += event.getY(i)
@@ -1914,7 +1923,8 @@ class SessionActivity : Activity() {
                 dragging = false
                 multiTouch = false
                 gestureMode = MODE_NONE
-                wheelAccum = 0f
+                wheelAccumX = 0f
+                wheelAccumY = 0f
                 // Put the laptop pointer at the touched point at once.
                 session.sendMouseMove(normX(downX), normY(downY))
             }
@@ -1929,9 +1939,12 @@ class SessionActivity : Activity() {
                     startDist = pointerDistance(event).coerceAtLeast(1f)
                     startMidX = pointerMidX(event)
                     startMidY = pointerMidY(event)
+                    startAvgX = pointerAvgX(event)
                     startAvgY = pointerAvgY(event)
+                    lastWheelX = startAvgX
                     lastWheelY = startAvgY
-                    wheelAccum = 0f
+                    wheelAccumX = 0f
+                    wheelAccumY = 0f
                     startZoom = zoom
                     startPanX = panX
                     startPanY = panY
@@ -2016,7 +2029,7 @@ class SessionActivity : Activity() {
             // fingers moving together = scroll (100%) or pan (zoomed).
             if (abs(ratio - 1f) > 0.15f) {
                 gestureMode = MODE_PINCH
-            } else if (abs(midY - startMidY) > touchSlop) {
+            } else if (abs(midY - startMidY) > touchSlop || abs(midX - startMidX) > touchSlop) {
                 gestureMode = if (zoom > 1.01f) MODE_PAN else MODE_SCROLL
             }
         }
@@ -2044,15 +2057,16 @@ class SessionActivity : Activity() {
                 updateVideoLayout()
             }
             MODE_SCROLL -> {
+                // #262 D4: both axes, dx is horizontal scroll.
+                val x = pointerAvgX(event)
                 val y = pointerAvgY(event)
-                val dy = y - lastWheelY
+                val (stepsX, remX) = SessionUi.wheelSteps(x - lastWheelX, wheelAccumX)
+                lastWheelX = x
+                wheelAccumX = remX
+                val (stepsY, remY) = SessionUi.wheelSteps(y - lastWheelY, wheelAccumY)
                 lastWheelY = y
-                wheelAccum += dy
-                while (abs(wheelAccum) >= 24f) {
-                    val step = if (wheelAccum > 0) 1 else -1
-                    wheelAccum -= step * 24f
-                    session.sendWheel(0, step)
-                }
+                wheelAccumY = remY
+                if (stepsX != 0 || stepsY != 0) session.sendWheel(stepsX, stepsY)
             }
         }
     }
