@@ -37,6 +37,9 @@ private data class BeaconHit(val ip: String, val info: BeaconInfo)
 class MainActivity : Activity() {
     // Set by onCreate: redraws the saved laptop cards with the latest list.
     private var refreshSavedCards: () -> Unit = {}
+    // Runs the saved-card online check while the main screen is in front (#265).
+    private val beaconHandler = Handler(Looper.getMainLooper())
+    private var onlineTick: Runnable? = null
     // #61: keeps the "Not on Wi-Fi" note right while this screen shows.
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
@@ -150,6 +153,10 @@ class MainActivity : Activity() {
         // automatically on a fresh launch.
         var laptops = PairingStore.loadList(this)
         var currentKey = laptops.active
+        // Host ids seen on this Wi-Fi by the LAN beacon (#265).
+        var onlineIds: Set<String> = emptySet()
+        // True while discover() listens on the beacon port, so the online check waits.
+        var discovering = false
 
         fun fillFromSaved(saved: Saved) {
             clearErrors()
@@ -217,6 +224,16 @@ class MainActivity : Activity() {
             savedChip.text = getString(R.string.saved_count, list.size)
             savedList.visibility = View.VISIBLE
             val inflater = LayoutInflater.from(this)
+            // Load a card laptop into the form and mark it as the last used one.
+            fun pickSavedCard(s: Saved) {
+                if (laptopKey(s) != currentKey) PairingStore.resetQualityIndex(this@MainActivity)
+                fillFromSaved(s)
+                currentKey = laptopKey(s)
+                laptops = laptops.select(currentKey)
+                PairingStore.saveList(this@MainActivity, laptops)
+                statusText.text = getString(R.string.status_picked, laptopName(s))
+                renderSavedCards()
+            }
             for (s in list) {
                 val card = inflater.inflate(R.layout.item_laptop, savedList, false)
                 card.findViewById<TextView>(R.id.laptopName).text = laptopName(s)
@@ -228,21 +245,78 @@ class MainActivity : Activity() {
                         where.text = getString(R.string.laptop_where_port, s.host, s.port)
                     PlaceKind.HOST_ID -> where.text = s.hostId
                 }
+                // Status chip: Online from the LAN beacon, else last link word (#265).
+                val online = s.hostId.isNotBlank() &&
+                    onlineIds.any { it.equals(s.hostId, ignoreCase = true) }
+                val statusView = card.findViewById<TextView>(R.id.laptopStatus)
+                statusView.text = when (cardStatus(s, online)) {
+                    CardStatus.ONLINE -> getString(R.string.card_status_online)
+                    CardStatus.LAST_CONNECTED -> lastLinkText(s.lastPingMs, s.lastPath)
+                    CardStatus.OFFLINE -> getString(R.string.card_status_offline)
+                }
+                if (online) statusView.setTextColor(getColor(R.color.rc_ok))
                 val isActive = laptopKey(s) == laptops.active
                 UiMotion.attachSpotlight(card, isActive)
-                card.setOnClickListener {
-                    if (laptopKey(s) != currentKey) PairingStore.resetQualityIndex(this@MainActivity)
-                    fillFromSaved(s)
+                card.setOnClickListener { pickSavedCard(s) }
+                card.findViewById<Button>(R.id.laptopConnect).setOnClickListener {
+                    pickSavedCard(s)
+                    connectButton.performClick()
+                }
+                card.findViewById<Button>(R.id.laptopMore).setOnClickListener {
+                    laptops = laptops.select(laptopKey(s))
                     currentKey = laptopKey(s)
-                    laptops = laptops.select(currentKey)
                     PairingStore.saveList(this@MainActivity, laptops)
-                    statusText.text = getString(R.string.status_picked, laptopName(s))
-                    renderSavedCards()
+                    laptopsButton.performClick()
                 }
                 savedList.addView(card)
             }
         }
+        // Listen for LAN beacons for a short time and refresh the status chips.
+        fun checkOnline() {
+            if (laptops.laptops.isEmpty() || discovering) return
+            Thread {
+                val seen = HashSet<String>()
+                var sock: DatagramSocket? = null
+                try {
+                    sock = DatagramSocket(null)
+                    sock.reuseAddress = true
+                    sock.bind(InetSocketAddress(47821))
+                    sock.soTimeout = 500
+                    val deadline = System.currentTimeMillis() + 1200
+                    val buf = ByteArray(256)
+                    while (true) {
+                        val left = deadline - System.currentTimeMillis()
+                        if (left <= 0) break
+                        sock.soTimeout = left.toInt().coerceAtLeast(1)
+                        val packet = DatagramPacket(buf, buf.size)
+                        try {
+                            sock.receive(packet)
+                        } catch (_: SocketTimeoutException) {
+                            break
+                        }
+                        val text = String(packet.data, 0, packet.length, Charsets.US_ASCII).trim()
+                        parseBeacon(text)?.let { seen.add(it.hostId) }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    try { sock?.close() } catch (_: Exception) {}
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    onlineIds = seen
+                    renderSavedCards()
+                }
+            }.start()
+        }
         refreshSavedCards = { renderSavedCards() }
+        // Periodic online check while the main screen is in front.
+        val tick = object : Runnable {
+            override fun run() {
+                checkOnline()
+                beaconHandler.postDelayed(this, 5000)
+            }
+        }
+        onlineTick = tick
         renderSavedCards()
 
         fun confirmForgetAll(count: Int) {
@@ -412,6 +486,7 @@ class MainActivity : Activity() {
         // saved, keep only that laptop so other laptops on the same network
         // are never picked. With no host id, let the user choose by name.
         fun discover(timeoutMs: Int, targetHostId: String, onDone: (BeaconHit?) -> Unit = {}) {
+            discovering = true
             statusText.text = getString(R.string.status_looking)
             Thread {
                 val wanted = targetHostId.trim().lowercase().replace("-", "")
@@ -448,6 +523,7 @@ class MainActivity : Activity() {
                 }
                 val list = found.values.toList()
                 runOnUiThread {
+                    discovering = false
                     when {
                         list.isEmpty() -> onDone(null)
                         list.size == 1 -> onDone(list[0])
@@ -663,6 +739,10 @@ class MainActivity : Activity() {
         // Refresh the last ping and path after a session (#140).
         showLastLink(PairingStore.loadList(this).activeLaptop())
         refreshSavedCards()
+        onlineTick?.let { tick ->
+            beaconHandler.removeCallbacks(tick)
+            beaconHandler.post(tick)
+        }
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             cm.registerDefaultNetworkCallback(networkCallback, Handler(Looper.getMainLooper()))
@@ -671,6 +751,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        beaconHandler.removeCallbacksAndMessages(null)
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             cm.unregisterNetworkCallback(networkCallback)

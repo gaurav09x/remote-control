@@ -254,6 +254,10 @@
     <string name="laptop_where_port">%1$s · port %2$d</string>
     <string name="laptop_where_tailscale">%1$s · Tailscale</string>
     <string name="laptop_chevron">›</string>
+    <string name="laptop_more">⋯</string>
+    <string name="cd_more">More actions</string>
+    <string name="card_status_online">Online</string>
+    <string name="card_status_offline">Offline</string>
     <string name="pill_path_direct">Direct</string>
     <string name="pill_path_relay">Relay</string>
     <string name="pill_connected">Connected</string>

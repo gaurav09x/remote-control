@@ -32,6 +32,19 @@ fun laptopKey(s: Saved): String = s.hostId.ifBlank { "${s.host}:${s.port}" }
 /** Name shown in the list: the user's name, else the address. */
 fun laptopName(s: Saved): String = s.name.ifBlank { s.host.ifBlank { s.hostId } }
 
+/** Status word on a saved laptop card (#265). */
+enum class CardStatus { ONLINE, LAST_CONNECTED, OFFLINE }
+
+/**
+ * Pick the card status (#265). A laptop found by the LAN beacon is Online.
+ * Else a stored last link shows Last connected. Else it is Offline.
+ */
+fun cardStatus(saved: Saved, online: Boolean): CardStatus = when {
+    online -> CardStatus.ONLINE
+    lastLinkText(saved.lastPingMs, saved.lastPath).isNotEmpty() -> CardStatus.LAST_CONNECTED
+    else -> CardStatus.OFFLINE
+}
+
 /** Saved laptops and the key of the last used one. */
 data class LaptopList(
     val laptops: List<Saved> = emptyList(),

@@ -3,6 +3,7 @@
 ## 0.9.0 — unreleased
 
 ### Added
+- **Saved laptop card status (#265):** each saved laptop card shows a status chip (Online from the LAN beacon, else the last link line, else Offline) and two buttons: Connect and `⋯` (opens the saved laptop menu with Rename and Delete). The main screen listens for LAN beacons every 5 s while it is in front. 1 new JVM test in `LaptopListTest.kt`; 122 JVM tests. No wire change.
 - **Android view-only mode (#129):** the Security panel now has a `View only: Off` / `View only: On` switch with the note `Video plays. The laptop cursor does not move.` While it is on, the app drops touch, mouse, wheel and key input, and the 20 s idle timer stays off so the host keeps sending video. The switch stays on across a reconnect. No wire change. 1 new test in `SessionUiTest.kt`; test count 120 JVM.
 - **Android mini window mode (#261):** Back or Home on a live session moves it to a small window over other apps. Video and sound continue. The small window shows video only; the rail and controls come back when it expands. If the phone cannot show a small window, a short note shows and Back closes the session as before. No wire change. 1 new test in `SessionUiTest.kt`; test count 121 JVM.
 

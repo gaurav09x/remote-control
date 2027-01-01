@@ -152,6 +152,19 @@ class LaptopListTest {
     }
 
     @Test
+    fun cardStatusUsesOnlineThenLastLinkThenOffline() {
+        val fresh = pc("A", "aaaaaaaaaaaaaaaa")
+        assertEquals(CardStatus.OFFLINE, cardStatus(fresh, false))
+        assertEquals(CardStatus.ONLINE, cardStatus(fresh, true))
+        // A stored last link shows Last connected when the laptop is not online.
+        val linked = fresh.copy(lastPingMs = 23.0, lastPath = "direct")
+        assertEquals(CardStatus.LAST_CONNECTED, cardStatus(linked, false))
+        assertEquals(CardStatus.ONLINE, cardStatus(linked, true))
+        // A path word alone is enough for the last link line.
+        assertEquals(CardStatus.LAST_CONNECTED, cardStatus(fresh.copy(lastPath = "relay"), false))
+    }
+
+    @Test
     fun clearAllForgetsEveryLaptop() {
         val list = LaptopList().upsert(pc("A", "aaaaaaaaaaaaaaaa")).upsert(pc("B", "bbbbbbbbbbbbbbbb"))
         val cleared = list.clearAll()
