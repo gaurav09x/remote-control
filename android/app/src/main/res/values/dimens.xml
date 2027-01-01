@@ -15,6 +15,7 @@
     <dimen name="radius_pill">999dp</dimen>
     <dimen name="stroke">1dp</dimen>
     <dimen name="target_min">48dp</dimen>
+    <dimen name="file_progress_height">4dp</dimen>
     <dimen name="target_large">56dp</dimen>
     <dimen name="icon_sm">16dp</dimen>
     <dimen name="icon_md">20dp</dimen>

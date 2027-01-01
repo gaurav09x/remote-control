@@ -59,7 +59,16 @@
     <string name="cd_private">Private mode on or off</string>
     <string name="action_enter">Enter</string>
     <string name="cd_enter">Enter key</string>
-    <string name="action_report">Report</string>
+    <string name="action_report">Report</string>
+    <string name="action_files">Files</string>
+    <string name="cd_files">Files: send a file to the laptop</string>
+    <string name="files_title">Files</string>
+    <string name="files_send">Send file</string>
+    <string name="files_cancel">Cancel</string>
+    <string name="files_retry">Retry</string>
+    <string name="files_pick_failed">Could not open the file</string>
+    <string name="files_unsupported">The laptop does not accept files</string>
+    <string name="cd_files_close">Close the Files sheet</string>
     <string name="cd_report">Report a problem</string>
     <string name="action_bksp">Bksp</string>
     <string name="cd_bksp">Backspace key</string>

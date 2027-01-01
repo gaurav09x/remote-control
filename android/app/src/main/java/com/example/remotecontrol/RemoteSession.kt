@@ -14,7 +14,10 @@ import kotlin.math.max
 const val INPUT_RESEND_MIN_NS = 30_000_000L
 
 /** Capabilities the app advertises in HELLO: feedback, reject reason and FEC. */
-const val CLIENT_CAPS_FLAGS = CAP_FEEDBACK or CAP_REJECT_REASON or CAP_AUDIO or CAP_FEC or CAP_CAPTURE_SIZE
+const val CLIENT_CAPS_FLAGS = CAP_FEEDBACK or CAP_REJECT_REASON or CAP_AUDIO or CAP_FEC or CAP_CAPTURE_SIZE or CAP_FILE_TRANSFER
+
+/** One file the phone sends (#138): local copy, base name and crc32. */
+class FileSend(val file: java.io.File, val name: String, val crc32: Int)
 
 fun inputResendNs(pingMs: Double): Long {
     if (pingMs.isNaN() || pingMs <= 0.0) return INPUT_RESEND_MIN_NS
@@ -96,6 +99,9 @@ class RemoteSession(
 
         /** Host AUDIO_STATE reply or audio failure (#137): state 0 off, 1 on, 2 unavailable. */
         fun onAudioState(state: Int, reason: Int) {}
+
+        /** File send progress or result (#138). [sent] of [total] bytes. */
+        fun onFileState(state: FileSendState, sent: Long, total: Long, message: String) {}
 
         /** retryable=false means the pair was rejected (bad code/host id): do
          *  not retry, because every failed HELLO counts toward the host's
@@ -277,6 +283,25 @@ class RemoteSession(
     private val audioSupported by lazy { opusDecoderAvailable() }
     private var audioPlayer: AudioPlayer? = null
 
+    // File send (#138): one active send, driven by the input thread.
+    private val fileLock = Any()
+    private var fileCurrent: FileSend? = null
+    private var fileLast: FileSend? = null
+    private var fileXid = 0
+    private var fileState = FileSendState.IDLE
+    private var fileWindow: FileSendWindow? = null
+    private var fileSent = 0L
+    private var fileTotal = 0L
+    private var fileError = ""
+    private var fileOfferNs = 0L
+    private var fileDoneNs = 0L
+    private var fileLastChunkNs = 0L
+    private var fileLastNotifyNs = 0L
+    private var fileWantSend = false
+    private var fileWantCancel = false
+    private var fileWantRetry = false
+    private var fileStream: java.io.RandomAccessFile? = null
+
     private class PendingInput(
         val payload: ByteArray,
         val firstSentNs: Long,
@@ -314,6 +339,19 @@ class RemoteSession(
         }
         decoder = null
         stopAudioPlayer()
+        // An active file send ends with the session (#138).
+        synchronized(fileLock) {
+            val wasActive = fileCurrent != null
+            closeFileStreamLocked()
+            fileWindow = null
+            fileCurrent = null
+            fileSent = 0L
+            fileError = ""
+            if (wasActive) {
+                fileState = FileSendState.IDLE
+                notifyFileLocked(force = true)
+            }
+        }
     }
 
     fun sendMouseMove(x: Int, y: Int) = sendInput { seq -> encodeInputMouseMove(seq, x, y) }
@@ -411,6 +449,59 @@ class RemoteSession(
     fun setAudio(on: Boolean) {
         audioWanted = on
         pendingAudio = on
+    }
+    // File send (#138) -------------------------------------------------------
+    /** True when the host agreed to file transfer in HELLO_ACK. */
+    fun fileTransferSupported(): Boolean {
+        val c = caps ?: return false
+        return (c.flags and CAP_FILE_TRANSFER) != 0
+    }
+    /** Start sending one file. Called from the UI thread; the input thread
+     *  sends the offer and chunks. Does nothing when the host has no flag. */
+    fun sendFile(send: FileSend) {
+        synchronized(fileLock) {
+            if (!fileTransferSupported()) {
+                fileState = FileSendState.FAILED
+                fileError = "The laptop does not accept files"
+                fileTotal = send.file.length()
+                fileSent = 0L
+                notifyFileLocked(force = true)
+                return
+            }
+            fileCurrent = send
+            fileLast = send
+            fileWantSend = true
+            fileWantCancel = false
+            fileWantRetry = false
+            fileState = FileSendState.WAITING
+            fileTotal = send.file.length()
+            fileSent = 0L
+            fileError = ""
+            notifyFileLocked(force = true)
+        }
+    }
+    /** Cancel the active send, or clear a finished row. UI thread. */
+    fun cancelFileSend() {
+        synchronized(fileLock) {
+            if (fileCurrent == null) return
+            fileWantCancel = true
+        }
+    }
+    /** Send the same file again after a failure or a cancel. UI thread. */
+    fun retryFileSend() {
+        synchronized(fileLock) {
+            val last = fileLast ?: return
+            if (FileTransfer.canRetry(fileState)) {
+                fileCurrent = last
+                fileWantSend = true
+                fileWantCancel = false
+                fileWantRetry = false
+                fileState = FileSendState.WAITING
+                fileSent = 0L
+                fileError = ""
+                notifyFileLocked(force = true)
+            }
+        }
     }
 
     /** Ask the host for a new video fps and bitrate (bits/s).
@@ -795,6 +886,33 @@ class RemoteSession(
                 } catch (_: Exception) {
                 }
             }
+            T_FILE_ACCEPT -> {
+                try {
+                    val (xid, status) = unpackFileAccept(payload)
+                    onFileAccept(xid, status)
+                } catch (_: Exception) {
+                }
+            }
+            T_FILE_CHUNK_ACK -> {
+                try {
+                    val (xid, nextOffset) = unpackFileChunkAck(payload)
+                    onFileChunkAck(xid, nextOffset)
+                } catch (_: Exception) {
+                }
+            }
+            T_FILE_RESULT -> {
+                try {
+                    val (xid, status) = unpackFileResult(payload)
+                    onFileResult(xid, status)
+                } catch (_: Exception) {
+                }
+            }
+            T_FILE_CANCEL -> {
+                try {
+                    onFileCancel(unpackFileCancel(payload))
+                } catch (_: Exception) {
+                }
+            }
         }
     }
 
@@ -1080,6 +1198,7 @@ class RemoteSession(
                 sendIdle(true)
             }
             maybeAdapt(now)
+            driveFileSend(now)
             // #127: resend a lost clipboard request once when no ack arrives.
             val clipRetryNs = clipboardRetryNs(pingMs)
             val (setRetry, getRetry) = synchronized(clipboardLock) {
@@ -1174,7 +1293,220 @@ class RemoteSession(
             socket.send(DatagramPacket(datagram, datagram.size, targetSocket))
         }
     }
-
+    // File send (#138) ------------------------------------------------------
+    private fun notifyFileLocked(force: Boolean) {
+        val now = System.nanoTime()
+        if (!force && now - fileLastNotifyNs < 150_000_000L) return
+        fileLastNotifyNs = now
+        listener.onFileState(fileState, fileSent, fileTotal, fileError)
+    }
+    private fun closeFileStreamLocked() {
+        try {
+            fileStream?.close()
+        } catch (_: Exception) {
+        }
+        fileStream = null
+    }
+    /** Receive thread: the host accepted or refused the offer. Sets state only;
+     *  the input thread sends the chunks. */
+    private fun onFileAccept(xid: Int, status: Int) {
+        synchronized(fileLock) {
+            if (fileCurrent == null || xid != fileXid) return
+            if (fileState != FileSendState.WAITING) return
+            if (status == FILE_ACCEPT_OK) {
+                val size = fileTotal
+                val window = FileSendWindow(size)
+                try {
+                    val stream = java.io.RandomAccessFile(fileCurrent!!.file, "r")
+                    fileStream = stream
+                } catch (_: Exception) {
+                    fileState = FileSendState.FAILED
+                    fileError = "Could not read the file"
+                    fileCurrent = null
+                    notifyFileLocked(force = true)
+                    return
+                }
+                if (size > 0L && fileStream == null) {
+                    fileState = FileSendState.FAILED
+                    fileError = "Could not read the file"
+                    fileCurrent = null
+                    notifyFileLocked(force = true)
+                    return
+                }
+                fileWindow = window
+                fileState = FileSendState.SENDING
+                fileSent = 0L
+                notifyFileLocked(force = true)
+            } else {
+                fileState = FileSendState.FAILED
+                fileError = FileTransfer.acceptRefusal(status)
+                fileCurrent = null
+                notifyFileLocked(force = true)
+            }
+        }
+    }
+    /** Receive thread: the host acked up to nextOffset. */
+    private fun onFileChunkAck(xid: Int, nextOffset: Int) {
+        synchronized(fileLock) {
+            if (fileCurrent == null || xid != fileXid) return
+            if (fileState != FileSendState.SENDING) return
+            val w = fileWindow ?: return
+            if (w.onAck(nextOffset)) {
+                fileSent = w.acked.toLong()
+                notifyFileLocked(force = false)
+            }
+        }
+    }
+    /** Receive thread: the final result of the save on the laptop. */
+    private fun onFileResult(xid: Int, status: Int) {
+        synchronized(fileLock) {
+            if (fileCurrent == null || xid != fileXid) return
+            if (fileState != FileSendState.VERIFYING && fileState != FileSendState.SENDING) return
+            closeFileStreamLocked()
+            fileWindow = null
+            if (status == FILE_RESULT_OK) {
+                fileState = FileSendState.DONE
+                fileSent = fileTotal
+                fileError = ""
+            } else {
+                fileState = FileSendState.FAILED
+                fileError = FileTransfer.resultError(status)
+            }
+            fileCurrent = null
+            notifyFileLocked(force = true)
+        }
+    }
+    /** Receive thread: the laptop cancelled the transfer. */
+    private fun onFileCancel(xid: Int) {
+        synchronized(fileLock) {
+            if (fileCurrent == null || xid != fileXid) return
+            closeFileStreamLocked()
+            fileWindow = null
+            fileState = FileSendState.CANCELLED
+            fileError = "The laptop cancelled the file"
+            fileCurrent = null
+            notifyFileLocked(force = true)
+        }
+    }
+    /** Input thread: offer, paced chunks, resend on timeout, and T_FILE_DONE. */
+    private fun driveFileSend(now: Long) {
+        synchronized(fileLock) {
+            // Cancel from the phone: tell the laptop once and stop.
+            if (fileWantCancel) {
+                fileWantCancel = false
+                val cur = fileCurrent
+                if (cur != null) {
+                    val xid = fileXid
+                    closeFileStreamLocked()
+                    fileWindow = null
+                    fileState = FileSendState.CANCELLED
+                    fileError = ""
+                    fileCurrent = null
+                    notifyFileLocked(force = true)
+                    try {
+                        sendRaw(c2h.seal(T_FILE_CANCEL, packFileDone(xid)))
+                    } catch (_: Exception) {
+                    }
+                }
+                return
+            }
+            val cur = fileCurrent ?: run {
+                fileWantSend = false
+                return
+            }
+            if (fileWantSend) {
+                fileWantSend = false
+                fileXid = java.security.SecureRandom().nextInt().let { if (it == 0) 1 else it }
+                fileWindow = null
+                fileState = FileSendState.WAITING
+                fileSent = 0L
+                fileError = ""
+                fileTotal = cur.file.length()
+                fileOfferNs = now
+                notifyFileLocked(force = true)
+                try {
+                    sendRaw(c2h.seal(T_FILE_OFFER, packFileOffer(fileXid, cur.name, fileTotal, cur.crc32)))
+                } catch (_: Exception) {
+                    fileState = FileSendState.FAILED
+                    fileError = "Could not send the file"
+                    fileCurrent = null
+                    notifyFileLocked(force = true)
+                }
+                return
+            }
+            when (fileState) {
+                FileSendState.WAITING -> {
+                    if (now - fileOfferNs >= FileTransfer.OFFER_TIMEOUT_NS) {
+                        fileState = FileSendState.FAILED
+                        fileError = "No answer from the laptop"
+                        fileCurrent = null
+                        notifyFileLocked(force = true)
+                    }
+                }
+                FileSendState.SENDING -> {
+                    val w = fileWindow ?: return
+                    val stream = fileStream
+                    if (stream == null) return
+                    if (w.timedOut(now)) {
+                        w.resend()
+                    } else if (now - w.lastSentNs < FileTransfer.PACE_NS && w.inFlight() > 0) {
+                        return
+                    }
+                    if (w.complete()) {
+                        closeFileStreamLocked()
+                        fileWindow = null
+                        fileSent = fileTotal
+                        fileState = FileSendState.VERIFYING
+                        fileDoneNs = now
+                        notifyFileLocked(force = true)
+                        try {
+                            sendRaw(c2h.seal(T_FILE_DONE, packFileDone(fileXid)))
+                        } catch (_: Exception) {
+                            fileState = FileSendState.FAILED
+                            fileError = "Could not send the file"
+                            fileCurrent = null
+                            notifyFileLocked(force = true)
+                        }
+                        return
+                    }
+                    val offset = w.dueOffset()
+                    if (offset < 0) return
+                    val want = minOf(FILE_CHUNK_SIZE.toLong(), fileTotal - offset).toInt()
+                    if (want <= 0) return
+                    val data = ByteArray(want)
+                    try {
+                        stream.seek(offset.toLong())
+                        stream.readFully(data)
+                    } catch (_: Exception) {
+                        closeFileStreamLocked()
+                        fileWindow = null
+                        fileState = FileSendState.FAILED
+                        fileError = "Could not read the file"
+                        fileCurrent = null
+                        notifyFileLocked(force = true)
+                        return
+                    }
+                    try {
+                        sendRaw(c2h.seal(T_FILE_CHUNK, packFileChunk(fileXid, offset, data)))
+                    } catch (_: Exception) {
+                        return
+                    }
+                    w.onSent(offset, now)
+                    fileSent = minOf(w.next.toLong(), fileTotal)
+                    notifyFileLocked(force = false)
+                }
+                FileSendState.VERIFYING -> {
+                    if (now - fileDoneNs >= FileTransfer.RESULT_TIMEOUT_NS) {
+                        fileState = FileSendState.FAILED
+                        fileError = "No answer from the laptop"
+                        fileCurrent = null
+                        notifyFileLocked(force = true)
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
     // Stats overlay ----------------------------------------------------------
 
     private fun maybeSendStats(now: Long) {

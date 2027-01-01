@@ -82,6 +82,20 @@ class SessionActivity : Activity() {
     private var panelScrim: View? = null
     private lateinit var panelZoomText: TextView
     private var panelOpen = false
+    // #138: Files bottom sheet and the active send row.
+    private var filesSheet: View? = null
+    private var filesScrim: View? = null
+    private var filesOpen = false
+    private var filesRow: View? = null
+    private var filesNameText: TextView? = null
+    private var filesStateText: TextView? = null
+    private var filesBar: android.widget.ProgressBar? = null
+    private var filesDetailText: TextView? = null
+    private var filesCancelButton: Button? = null
+    private var filesRetryButton: Button? = null
+    private var filesSend: FileSend? = null
+    private var filesStartNs = 0L
+    private var filesSpeed = 0.0
     private var fullscreenOn = true
     // #261: the session is in the small window (picture-in-picture).
     private var inPip = false
@@ -203,6 +217,7 @@ class SessionActivity : Activity() {
         private const val MODE_PINCH = 2
         private const val MODE_PAN = 3
         private const val MODE_SCROLL = 4
+        private const val REQUEST_PICK_FILE = 43
         // FPS values divide the host's 60 Hz video timer, so each preset is
         // really delivered: 60/3 = 20, 60/2 = 30, 60/1 = 60. The same steps
         // are used by the adaptive bitrate controller (QUALITY_STEPS).
@@ -342,6 +357,7 @@ class SessionActivity : Activity() {
         }
         buildKeyRow()
         setupRailAndPanel()
+        setupFilesSheet()
         // Paste: copy the phone clipboard text to the laptop clipboard.
         findViewById<Button>(R.id.pasteButton).setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -886,6 +902,12 @@ class SessionActivity : Activity() {
             }
         }
 
+        override fun onFileState(state: FileSendState, sent: Long, total: Long, message: String) {
+            mainHandler.post {
+                if (!destroyed) showFileState(state, sent, total, message)
+            }
+        }
+
         override fun onAudioState(state: Int, reason: Int) {
             mainHandler.post {
                 if (destroyed) return@post
@@ -1111,7 +1133,9 @@ class SessionActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (panelOpen) {
+        if (filesOpen) {
+            closeFilesSheet()
+        } else if (panelOpen) {
             closePanel()
         } else if (SessionUi.enterPipOnLeave(connected, pipSupported, true) && enterPip()) {
             // #261: Back moves the live session to the small window.
@@ -1155,6 +1179,11 @@ class SessionActivity : Activity() {
                 panelOpen = false
                 panelSheet?.visibility = View.GONE
                 panelScrim?.visibility = View.GONE
+            }
+            if (filesOpen) {
+                filesOpen = false
+                filesSheet?.visibility = View.GONE
+                filesScrim?.visibility = View.GONE
             }
             mainHandler.removeCallbacks(hideControlsRunnable)
             controls.visibility = View.INVISIBLE
@@ -1211,6 +1240,7 @@ class SessionActivity : Activity() {
         }
         setupShortcuts()
         setupKeyboard()
+        findViewById<Button>(R.id.filesButton).setOnClickListener { openFilesSheet() }
         findViewById<Button>(R.id.panelZoomOutButton).setOnClickListener {
             zoomAbout(1f / ZOOM_STEP, videoContainer.width / 2f, videoContainer.height / 2f)
         }
@@ -1248,6 +1278,215 @@ class SessionActivity : Activity() {
             else -> 0
         }
         ids.forEachIndexed { i, id -> styleChoiceButton(findViewById<Button>(id), i == selected) }
+    }
+
+    // -- Files sheet (#138) -------------------------------------------------
+
+    private fun setupFilesSheet() {
+        filesSheet = findViewById(R.id.filesSheet)
+        filesScrim = findViewById(R.id.filesScrim)
+        filesScrim?.setOnClickListener { closeFilesSheet() }
+        findViewById<Button>(R.id.filesCloseButton).setOnClickListener { closeFilesSheet() }
+        findViewById<Button>(R.id.filesSendButton).setOnClickListener { pickFile() }
+    }
+
+    private fun openFilesSheet() {
+        filesOpen = true
+        mainHandler.removeCallbacks(hideControlsRunnable)
+        textInput.clearFocus()
+        if (panelOpen) closePanel()
+        filesScrim?.visibility = View.VISIBLE
+        filesSheet?.visibility = View.VISIBLE
+        limitFilesSheetHeight()
+        if (!connected) {
+            Toast.makeText(this, R.string.toast_not_connected, Toast.LENGTH_LONG).show()
+        } else if (!session.fileTransferSupported()) {
+            Toast.makeText(this, R.string.files_unsupported, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Stop the sheet at 70% of the screen height. The list scrolls inside. */
+    private fun limitFilesSheetHeight() {
+        val sheet = filesSheet ?: return
+        val max = (resources.displayMetrics.heightPixels * 0.70f).toInt()
+        sheet.post {
+            if (sheet.height > max) {
+                sheet.layoutParams = sheet.layoutParams.also { it.height = max }
+                sheet.requestLayout()
+            }
+        }
+    }
+
+    private fun closeFilesSheet() {
+        if (!filesOpen) return
+        filesOpen = false
+        filesSheet?.visibility = View.GONE
+        filesScrim?.visibility = View.GONE
+        showControls()
+    }
+
+    private fun pickFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(intent, REQUEST_PICK_FILE)
+        } catch (_: Exception) {
+            Toast.makeText(this, R.string.files_pick_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_PICK_FILE || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val send = try {
+            buildFileSend(uri)
+        } catch (_: Exception) {
+            null
+        }
+        if (send == null) {
+            Toast.makeText(this, R.string.files_pick_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        filesSend = send
+        filesStartNs = System.nanoTime()
+        filesSpeed = 0.0
+        buildFileRow(send)
+        session.sendFile(send)
+    }
+
+    /** Copy the picked file into the app cache and compute its crc32.
+     *  The copy gives a stable name and size while the transfer runs. */
+    private fun buildFileSend(uri: android.net.Uri): FileSend? {
+        val resolver = contentResolver
+        var name = "file"
+        resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c ->
+                if (c.moveToFirst()) {
+                    val n = c.getString(0)
+                    if (!n.isNullOrBlank()) name = n
+                }
+            }
+        name = name.substringAfterLast('/').substringAfterLast('\\')
+        if (name.isEmpty() || name == "." || name == "..") name = "file"
+        if (name.length > FILE_NAME_MAX) name = name.take(FILE_NAME_MAX)
+        val dir = java.io.File(cacheDir, "files").apply { mkdirs() }
+        val local = java.io.File(dir, name)
+        val crc = java.util.zip.CRC32()
+        resolver.openInputStream(uri)?.use { input ->
+            local.outputStream().use { out ->
+                val buf = ByteArray(1 shl 16)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                    crc.update(buf, 0, n)
+                }
+            }
+        } ?: return null
+        val crc32 = crc.value.toInt()
+        if (local.length() > FILE_MAX_SIZE) return null
+        return FileSend(local, name, crc32)
+    }
+
+    /** Build the one transfer row: name, state, 4 dp bar, speed, time left, buttons. */
+    private fun buildFileRow(send: FileSend) {
+        val list = findViewById<LinearLayout>(R.id.filesList)
+        list.removeAllViews()
+        val pad = resources.getDimensionPixelSize(R.dimen.space_3)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card)
+            setPadding(pad, pad, pad, pad)
+        }
+        val nameText = TextView(this).apply {
+            text = send.name
+            setTextColor(getColor(R.color.rc_text))
+            textSize = 14f
+        }
+        val stateText = TextView(this).apply {
+            setTextColor(getColor(R.color.rc_dim))
+            textSize = 12f
+            setPadding(0, resources.getDimensionPixelSize(R.dimen.space_1), 0, 0)
+        }
+        val bar = android.widget.ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 1000
+            progress = 0
+            progressDrawable = getDrawable(R.drawable.file_progress)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                resources.getDimensionPixelSize(R.dimen.file_progress_height),
+            ).apply { topMargin = resources.getDimensionPixelSize(R.dimen.space_2) }
+        }
+        val detail = TextView(this).apply {
+            setTextColor(getColor(R.color.rc_dim))
+            textSize = 12f
+            setPadding(0, resources.getDimensionPixelSize(R.dimen.space_1), 0, 0)
+        }
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, resources.getDimensionPixelSize(R.dimen.space_2), 0, 0)
+        }
+        val cancel = Button(this, null, 0, R.style.ButtonSecondary).apply {
+            text = getString(R.string.files_cancel)
+            setOnClickListener { session.cancelFileSend() }
+        }
+        val retry = Button(this, null, 0, R.style.ButtonSecondary).apply {
+            text = getString(R.string.files_retry)
+            setOnClickListener {
+                filesStartNs = System.nanoTime()
+                filesSpeed = 0.0
+                session.retryFileSend()
+            }
+        }
+        buttons.addView(cancel)
+        buttons.addView(retry)
+        row.addView(nameText)
+        row.addView(stateText)
+        row.addView(bar)
+        row.addView(detail)
+        row.addView(buttons)
+        list.addView(row)
+        filesRow = row
+        filesNameText = nameText
+        filesStateText = stateText
+        filesBar = bar
+        filesDetailText = detail
+        filesCancelButton = cancel
+        filesRetryButton = retry
+        showFileState(FileSendState.WAITING, 0L, send.file.length(), "")
+    }
+
+    /** Update the transfer row from the session callback. */
+    private fun showFileState(state: FileSendState, sent: Long, total: Long, message: String) {
+        val row = filesRow ?: return
+        val now = System.nanoTime()
+        val elapsed = (now - filesStartNs) / 1e9
+        if (state == FileSendState.SENDING && sent > 0 && elapsed > 0.2) {
+            filesSpeed = sent / elapsed
+        }
+        filesStateText?.text = if (message.isNotEmpty()) message else FileTransfer.stateLabel(state)
+        filesBar?.progress = FileTransfer.barProgress(sent, total)
+        filesBar?.visibility = if (FileTransfer.isActive(state)) View.VISIBLE else View.GONE
+        val parts = ArrayList<String>()
+        parts.add(FileTransfer.formatSize(total))
+        if (state == FileSendState.SENDING) {
+            parts.add(FileTransfer.percent(sent, total).toString() + "%")
+            parts.add(FileTransfer.formatSpeed(filesSpeed))
+            val left = FileTransfer.formatTimeLeft(FileTransfer.secondsLeft(total - sent, filesSpeed))
+            if (left.isNotEmpty()) parts.add(left + " left")
+        }
+        filesDetailText?.text = parts.joinToString("  ·  ")
+        filesDetailText?.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
+        filesCancelButton?.visibility = if (FileTransfer.isActive(state)) View.VISIBLE else View.GONE
+        filesRetryButton?.visibility = if (FileTransfer.canRetry(state)) View.VISIBLE else View.GONE
+        row.visibility = if (state == FileSendState.IDLE) View.GONE else View.VISIBLE
+        if (!FileTransfer.isActive(state)) filesSpeed = 0.0
     }
 
     /** Build the Windows shortcuts grid once from ShortcutAction (#256). */
