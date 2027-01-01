@@ -247,7 +247,7 @@ Video: Input page with `Touch Mode` / `Cursor Mode`, `Tablet Touch Mode`,
   `Direct touch` or `Touchpad`. `Show mouse buttons` is a switch. When it is
   on, a row of 44 dp buttons (Left, Right, Middle) sits above the rail. The
   small pointer is an 18 dp accent dot with a 1 dp white edge, drawn in the
-  video overlay. `Right click` (D7) joins the same row. Show a control only
+  video overlay. `Right click` (D7) is the `Right` button of the same row. Show a control only
   when its switch is on (#253).
 
 Built now (direct touch): tap = left click, drag = left drag, long press =
@@ -286,9 +286,13 @@ Gaps to build, one PR each:
   touch in the black bars goes to the same touch handler, shifted by the
   video offset, so a bar touch maps to the nearest laptop edge and pinch,
   pan and scroll work anywhere on the screen.
-- D7. Dedicated right click: long press works, but a short hold is hard on
+- D7. [done] Dedicated right click: long press works, but a short hold is hard on
   some phones. Add a `Right click` button next to `Middle click` (same
   pattern, uses existing MOUSE_BUTTON). No wire change.
+  Built with D2: the rail row has a `Right` button next to `Left` and
+  `Middle`. It sends MOUSE_BUTTON at the last pointer position, in direct
+  touch and touchpad mode, and hides with the switch or in view-only. No
+  extra button was needed.
 
 Tests: JVM tests in `SessionUiTest.kt` for the mode rules, relative move
 scale, scroll steps and zoom mapping. Python test for `dx` injection.
@@ -327,7 +331,6 @@ Already built and tested (real phone, host wheel counter rose):
 Open gaps (all in D above):
 - Touchpad (relative pointer) mode, D1.
 - On-screen mouse buttons, D2.
-- Right-click button, D7.
 - External mouse and keyboard on the phone, E (#263).
 
 ### Not in this plan
