@@ -28,6 +28,22 @@
             android:visibility="gone" />
     </FrameLayout>
 
+    <!-- Live typing (PR 2): hidden field that takes the phone keyboard input. -->
+    <com.example.remotecontrol.TypingEditText
+        android:id="@+id/typingField"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:layout_gravity="top|start"
+        android:alpha="0"
+        android:background="@null"
+        android:cursorVisible="false"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:importantForAccessibility="no"
+        android:inputType="textNoSuggestions|textMultiLine"
+        android:textColor="@android:color/transparent"
+        android:textCursorDrawable="@null" />
+
     <!-- Top bar: laptop name and connection pill. Shows and hides with the controls. -->
     <LinearLayout
         android:id="@+id/sessionTopBar"

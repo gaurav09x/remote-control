@@ -28,6 +28,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -84,6 +85,8 @@ class SessionActivity : Activity() {
     private lateinit var panelZoomText: TextView
     private var zoomShown = 100
     private var panelOpen = false
+    private var typingOn = false
+    private var typingField: TypingEditText? = null
     // #138: Files bottom sheet and the active send row.
     private var filesSheet: View? = null
     private var filesScrim: View? = null
@@ -274,6 +277,8 @@ class SessionActivity : Activity() {
         panelScrim = findViewById(R.id.panelScrim)
         dragMarker = findViewById(R.id.dragMarker)
         pointerCursor = findViewById(R.id.pointerCursor)
+        typingField = findViewById(R.id.typingField)
+        setupTypingField()
         sessionTopBar = findViewById(R.id.sessionTopBar)
         sessionPill = findViewById(R.id.sessionPill)
         connectOverlay = findViewById(R.id.connectOverlay)
@@ -1334,6 +1339,7 @@ class SessionActivity : Activity() {
         inPip = isInPictureInPictureMode
         if (inPip) {
             // Video only in the small window: hide the panel, rail, bar and stats.
+            if (typingOn) hideTyping()
             if (panelOpen) {
                 panelOpen = false
                 panelSheet?.visibility = View.GONE
@@ -1355,6 +1361,56 @@ class SessionActivity : Activity() {
         }
     }
 
+    // -- live typing through the phone keyboard (PR 2) ----------------------
+
+    /** Open the phone keyboard. Committed text goes to the laptop as EV_TEXT. */
+    private fun showTyping() {
+        if (typingField == null) return
+        typingOn = true
+        typingField?.setText("")
+        typingField?.requestFocus()
+        // Post: the field needs focus before the keyboard can open.
+        mainHandler.post {
+            val imm = getSystemService(Context.INPUT_SERVICE) as InputMethodManager
+            typingField?.let { imm.showSoftInput(it, InputMethodManager.SHOW_IMPLICIT) }
+        }
+        sideStrip?.findViewById<View>(R.id.stripKeyboardButton)?.isSelected = true
+        if (panelOpen) closePanel()
+    }
+
+    /** Close the phone keyboard and drop the hidden field focus. */
+    private fun hideTyping() {
+        typingOn = false
+        val field = typingField ?: return
+        val imm = getSystemService(Context.INPUT_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(field.windowToken, 0)
+        field.setText("")
+        field.clearFocus()
+        sideStrip?.findViewById<View>(R.id.stripKeyboardButton)?.isSelected = false
+    }
+
+    private fun setupTypingField() {
+        val field = typingField ?: return
+        field.onCommit = { text ->
+            if (connected && !viewOnly) session.sendText(text)
+        }
+        field.onDelete = { count ->
+            if (connected && !viewOnly) {
+                repeat(count) {
+                    session.sendKey(KEY_BACKSPACE, true)
+                    session.sendKey(KEY_BACKSPACE, false)
+                }
+            }
+        }
+        field.onEnterKey = {
+            if (connected && !viewOnly) {
+                session.sendKey(KEY_RETURN, true)
+                session.sendKey(KEY_RETURN, false)
+            }
+        }
+        field.onBackKey = { hideTyping() }
+    }
+
     // -- right strip and panel (#254, PR 1) ---------------------------------
 
     private fun setupRailAndPanel() {
@@ -1362,7 +1418,8 @@ class SessionActivity : Activity() {
             if (panelOpen) closePanel() else openPanel(PanelPage.DISPLAY)
         }
         sideStrip?.findViewById<View>(R.id.stripKeyboardButton)?.setOnClickListener {
-            if (panelOpen) showPanelPage(PanelPage.SHORTCUTS) else openPanel(PanelPage.SHORTCUTS)
+            // PR 2: live typing through the phone keyboard, no panel page.
+            if (typingOn) hideTyping() else showTyping()
         }
         // PR 3 replaces this placeholder with the floating virtual mouse.
         sideStrip?.findViewById<View>(R.id.stripDesktopButton)?.setOnClickListener {
@@ -1734,6 +1791,7 @@ class SessionActivity : Activity() {
     }
 
     private fun openPanel(page: PanelPage) {
+        if (typingOn) hideTyping()
         panelOpen = true
         mainHandler.removeCallbacks(hideControlsRunnable)
         panelScrim?.visibility = View.VISIBLE

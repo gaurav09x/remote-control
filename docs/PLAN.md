@@ -401,7 +401,7 @@ order, one PR each. PR 0 is the arrow cursor work already in the tree.
 - Real phone check: strip fits small landscape screens, video still full,
   every moved control works.
 
-### PR 2. Live typing through the phone keyboard (small host fix)
+### PR 2. Live typing through the phone keyboard (small host fix) (done)
 - Strip `Keyboard` opens the phone keyboard at once. A hidden `EditText`
   takes the input. No Send button. No on-screen key buttons.
 - Send each committed character through `T_INPUT` `EV_TEXT`; send Backspace

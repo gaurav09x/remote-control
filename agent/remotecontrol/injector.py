@@ -53,6 +53,28 @@ _MOD_ORDER = (MOD_SHIFT, MOD_CTRL, MOD_ALT, MOD_SUPER)
 MOUSEEVENTF_WHEEL = 0x0800
 MOUSEEVENTF_HWHEEL = 0x1000
 
+KEYEVENTF_KEYUP = 0x0002
+KEYEVENTF_UNICODE = 0x0004
+
+
+def unicode_key_inputs(text: str) -> list[tuple[int, int]]:
+    """Windows (wScan, flags) pairs for one EV_TEXT through KEYEVENTF_UNICODE (PR 2).
+
+    SendInput takes one UTF-16 code unit per key event. Each unit goes down
+    then up. This reaches symbols and non-Latin text that build_vk_map()
+    does not cover. Control characters are skipped: Backspace and Enter
+    arrive as EV_KEY.
+    """
+    out: list[tuple[int, int]] = []
+    units = text.encode("utf-16-le")
+    for i in range(0, len(units), 2):
+        unit = units[i] | (units[i + 1] << 8)
+        if unit < 0x20 or unit == 0x7F:
+            continue
+        out.append((unit, KEYEVENTF_UNICODE))
+        out.append((unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP))
+    return out
+
 
 def wheel_inputs(dx: int, dy: int) -> list[tuple[int, int]]:
     """Windows (flags, mouseData) pairs for one WHEEL event (#262 D4)."""
@@ -242,7 +264,7 @@ class WinSendInput(Injector):
         inp.u.mi = MOUSEINPUT(dx, dy, data, flags, 0, None)
         self._user32.SendInput(1, self._ct.byref(inp), self._ct.sizeof(INPUT))
 
-    def _send_key(self, vk: int, up: bool) -> None:
+    def _send_key(self, vk: int, up: bool, scan: int = 0, flags: int | None = None) -> None:
         from ctypes import wintypes
 
         class KEYBDINPUT(self._ct.Structure):
@@ -262,8 +284,9 @@ class WinSendInput(Injector):
 
         inp = INPUT()
         inp.type = 1
-        flags = 0x0002 if up else 0
-        inp.u.ki = KEYBDINPUT(vk, 0, flags, 0, None)
+        if flags is None:
+            flags = KEYEVENTF_KEYUP if up else 0
+        inp.u.ki = KEYBDINPUT(vk, scan, flags, 0, None)
         self._user32.SendInput(1, self._ct.byref(inp), self._ct.sizeof(INPUT))
 
     def _abs_xy(self, event: InputEvent) -> tuple[int, int]:
@@ -290,11 +313,9 @@ class WinSendInput(Injector):
                 for code, up in key_sequence(vk, event.pressed, event.modifiers, MODIFIER_VKS):
                     self._send_key(code, up=up)
         elif event.type == EV_TEXT:
-            for ch in event.text:
-                vk = self._vk.get(ord(ch))
-                if vk:
-                    self._send_key(vk, up=False)
-                    self._send_key(vk, up=True)
+            # PR 2: KEYEVENTF_UNICODE reaches symbols and non-Latin text.
+            for scan, flags in unicode_key_inputs(event.text):
+                self._send_key(0, up=bool(flags & KEYEVENTF_KEYUP), scan=scan, flags=flags)
 
 
 def create_injector(

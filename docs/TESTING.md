@@ -88,7 +88,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 | `test_encoder_capture.py` | 11 | Synthetic frame shape and change, encoder/decoder roundtrip, first frame is IDR, later frames not IDR, decoded image quality (mean abs error < 30), forced keyframe, IDR detection, decoder skips P-frames after a loss until the next keyframe, encoder measure and probe order/errors (#91), `--probe-encoders` flag |
 
-| `test_injector.py` | 15 | Recorder, factory, X11 keysym -> Windows virtual-key map (F1..F12, F13..F24, media keys #139), non-Windows guard, bad backend, xdotool guard, modifier order and combos (Ctrl+C, Alt+Tab, Shift+Ctrl, Win/F keys #59, shortcuts #256), wheel and hwheel flags and xdotool buttons 6/7 (#262 D4) |
+| `test_injector.py` | 18 | Recorder, factory, X11 keysym -> Windows virtual-key map (F1..F12, F13..F24, media keys #139), non-Windows guard, bad backend, xdotool guard, modifier order and combos (Ctrl+C, Alt+Tab, Shift+Ctrl, Win/F keys #59, shortcuts #256), wheel and hwheel flags and xdotool buttons 6/7 (#262 D4), Unicode text key input for symbols, non-Latin text and surrogate pairs, and control characters skipped (PR 2) |
 
 | `test_monitor.py` | 19 | `--monitor` (#64) with a fake `mss` and a fake `dxcam` of two monitors: the number reaches the capture, a number that does not exist is an error, the pointer lands on the shared monitor, the SendInput position comes back to the same pixel, the host option, capture size switch to 720p, back to native and bad size rejected (#259), DXGI probe reason (last error line, crash code with no text, timeout), `auto` prints why it uses mss and prints nothing when DXGI works |
 
@@ -135,7 +135,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 | `test_pacer.py` | 3 | Video pacer: bad inputs and one datagram send at once, a frame is spread within 25 % of the frame period and small gaps use batches with a 1 ms wait, datagrams go out in order with a wait only between batches |
 | `test_window.py` | 16 | Desktop host window: code and host id format, long pairing token fits the minimum width, quality names, QR rows, state payload with the real port, D1 to D5 page HTML, bridge actions (rotate, copy, end session, pause, restart, stop), close-to-tray semantics, tray menu items with and without a window, start-at-login shortcut check, window failure line in host.log, file receive progress row (percent and clamp) and the cancel transfer bridge action (#138) |
 
-Total: 381 tests. One test skips on Windows (the non-Windows injector guard).
+Total: 384 tests. One test skips on Windows (the non-Windows injector guard).
 
 
 ### End-to-end tests over real loopback UDP
@@ -420,6 +420,23 @@ Run on a real Android phone with the debug APK. Record the date, phone and what 
 | No bottom bar | Expect no bottom bar, no key row and no text field on the session screen. Expect a double tap on the black strip to do nothing. | |
 | Swipe reveal | Tap the video to hide the top bar. Swipe up from the bottom edge. Expect the top bar and the stats line to come back. | |
 | PiP | Go to the home screen (small window). Expect the strip to hide. Come back. Expect the strip to show again. | |
+
+## Live typing manual check (PR 2)
+
+Run on a real Android phone with the debug APK and Notepad open on the laptop.
+Record the date, phone and what you saw.
+
+| Check | How | Result |
+|---|---|---|
+| Keyboard opens | Tap `Keyboard` on the right strip. Expect the phone keyboard at once and no panel page. Tap it again. Expect the keyboard to close. | |
+| Live typing | Type `Hello world` in Notepad. Expect each word to arrive when you tap space or a suggestion, not before. | |
+| Backspace | Tap Backspace once. Expect one letter to go on the laptop. Hold it. Expect the laptop text to go back. | |
+| Enter | Tap Enter. Expect a new line in Notepad. | |
+| Symbols | Type `@ # $ % ^ & * ( ) _ + { } [ ] \\ \| : ; " ' < > ? / ~` and `é ü ñ`. Expect every symbol and letter on the laptop. | |
+| Non-Latin | If your keyboard has a non-Latin layout, type a word in it. Expect the same text on the laptop. | |
+| Composing text | Start a word in a composing keyboard (pinyin or a suggestion strip). Expect nothing on the laptop until you pick or commit the word. | |
+| Panel and PiP | Open the panel while typing. Expect the keyboard to close. Type again, then go to PiP. Expect the keyboard to close. | |
+| Back key | While typing, press Back once. Expect the keyboard to close and the session to stay. | |
 
 ---
 ## How the numbers are measured

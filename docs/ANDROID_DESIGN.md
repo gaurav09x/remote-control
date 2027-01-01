@@ -166,6 +166,18 @@ Rotate code, view only and auto-lock moved to Tools; the key row, Esc, Tab,
 Backspace and Enter moved to Shortcuts. The mouse circle on the strip is a
 placeholder until PR 3.
 
+**Live typing (PR 2).** The strip `Keyboard` button opens the phone keyboard
+at once. A hidden `TypingEditText` (`typingField`, 1 dp, no text) takes the
+input. There is no Send button and no on-screen key grid. The field sends
+only committed text as `T_INPUT` `EV_TEXT`; composing text (candidate word,
+pinyin, accent) waits for the keyboard to commit it. Backspace sends
+`KEY_BACKSPACE` as a key (one per removed unit, up to 16), Enter sends
+`KEY_RETURN`, and a second tap or Back closes the keyboard. Opening the panel
+or PiP also closes it. On the host, `WinSendInput` now sends `EV_TEXT` with
+`KEYEVENTF_UNICODE`, one UTF-16 unit per key down and up, so symbols and
+non-Latin text arrive. Control characters are skipped: they come as `EV_KEY`.
+X11 still uses `xdotool type`.
+
 The drag lock marker sits at the top center. The zoom percent is the only
 moving element on this screen (CountUp). The panel opens and closes without
 animation so the video stays smooth.

@@ -15,6 +15,7 @@ from remotecontrol.injector import (
     create_injector,
     key_sequence,
     modifier_values,
+    unicode_key_inputs,
     wheel_inputs,
     x11_wheel_buttons,
 )
@@ -132,6 +133,25 @@ def test_windows_shortcut_combos():
     ]
     # Alt+F4: close window.
     assert key_sequence(vk[0xFFC1], False, MOD_ALT, MODIFIER_VKS) == [(0x73, True), (0x12, True)]
+
+
+def test_unicode_key_inputs_send_down_then_up_for_each_unit():
+    # PR 2: EV_TEXT reaches symbols and non-Latin text on Windows.
+    out = unicode_key_inputs("a@")
+    assert out == [(ord("a"), 0x0004), (ord("a"), 0x0006), (ord("@"), 0x0004), (ord("@"), 0x0006)]
+
+
+def test_unicode_key_inputs_cover_non_latin_text():
+    out = unicode_key_inputs("é")
+    assert out[0] == (0x00E9, 0x0004)
+    assert out[1] == (0x00E9, 0x0006)
+    # Text above the basic plane goes as two UTF-16 units (surrogate pair).
+    emoji = unicode_key_inputs("\U0001F600")
+    assert len(emoji) == 4
+
+
+def test_unicode_key_inputs_skip_control_characters():
+    assert unicode_key_inputs("\n\t\x7f") == []
 
 
 def test_wheel_inputs_use_wheel_and_hwheel():
