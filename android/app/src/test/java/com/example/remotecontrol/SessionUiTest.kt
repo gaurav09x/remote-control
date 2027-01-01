@@ -20,6 +20,24 @@ class SessionUiTest {
     fun railCombosUseSuperAndAlt() {
         assertEquals(KeyCombo(KEY_D, MOD_SUPER), SessionUi.showDesktopCombo())
         assertEquals(KeyCombo(KEY_TAB, MOD_ALT), SessionUi.switchWindowsCombo())
+        // PR 1: Expand All Windows sends Win+Tab (Task View).
+        assertEquals(KeyCombo(KEY_TAB, MOD_SUPER), SessionUi.expandWindowsCombo())
+    }
+
+    @Test
+    fun stripStaysVisibleOutsidePip() {
+        // PR 1: the strip is always on in the session, hidden in PiP.
+        assertTrue(SessionUi.stripVisible(false))
+        assertFalse(SessionUi.stripVisible(true))
+    }
+
+    @Test
+    fun panelHasFourPages() {
+        // PR 1: Security merged into Tools, Keyboard removed.
+        assertEquals(
+            listOf(PanelPage.DISPLAY, PanelPage.INPUT, PanelPage.TOOLS, PanelPage.SHORTCUTS),
+            PanelPage.values().toList(),
+        )
     }
 
     @Test

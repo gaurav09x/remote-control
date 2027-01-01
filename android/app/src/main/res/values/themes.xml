@@ -109,6 +109,38 @@
         <item name="android:textColor">@color/rc_on_accent</item>
     </style>
 
+    <!-- Right strip control (PR 1): 24 dp icon over a 12 sp label, 56 dp touch target. -->
+    <style name="StripButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:minWidth">@dimen/strip_min_width</item>
+        <item name="android:minHeight">@dimen/target_large</item>
+        <item name="android:paddingTop">@dimen/space_1</item>
+        <item name="android:paddingBottom">@dimen/space_1</item>
+        <item name="android:paddingStart">@dimen/space_1</item>
+        <item name="android:paddingEnd">@dimen/space_1</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:background">@drawable/bg_strip_button</item>
+    </style>
+
+    <style name="StripIcon">
+        <item name="android:layout_width">@dimen/strip_icon</item>
+        <item name="android:layout_height">@dimen/strip_icon</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <style name="StripLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/rc_text</item>
+        <item name="android:textSize">@dimen/strip_label</item>
+    </style>
+
     <style name="ButtonGhost">
         <item name="android:background">@drawable/bg_btn_ghost</item>
         <item name="android:textColor">@color/rc_accent</item>

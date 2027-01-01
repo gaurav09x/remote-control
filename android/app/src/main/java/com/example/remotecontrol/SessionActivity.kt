@@ -66,25 +66,23 @@ import kotlin.math.roundToInt
 class SessionActivity : Activity() {
     private lateinit var videoContainer: FrameLayout
     private lateinit var surfaceView: SurfaceView
-    private lateinit var controls: View
-    private lateinit var keyRow: LinearLayout
-    // #59: sticky modifier bits for the next key from the keyboard row.
+    // #59: sticky modifier bits for the next key from the key buttons.
     private var activeModifiers = 0
     private val modifierButtons = ArrayList<Pair<Button, Int>>()
+    private var lastKeyRow: LinearLayout? = null
+    private var lastKeyRowCount = 0
     private lateinit var statsText: TextView
-    private lateinit var textInput: EditText
-    private lateinit var zoomText: TextView
-    private var zoomShown = 100
     private lateinit var session: RemoteSession
-    private var qualityButton: Button? = null
     // #177: full stats text for the report dialog; the overlay shows two short lines.
     private var fullStats = ""
     private var privateButton: Button? = null
     // #254: right rail and the panel sheet with four pages.
-    private var sideRail: View? = null
+    private var sideStrip: View? = null
+    private var stripMouseButton: View? = null
     private var panelSheet: View? = null
     private var panelScrim: View? = null
     private lateinit var panelZoomText: TextView
+    private var zoomShown = 100
     private var panelOpen = false
     // #138: Files bottom sheet and the active send row.
     private var filesSheet: View? = null
@@ -210,16 +208,10 @@ class SessionActivity : Activity() {
     private var tabletTouchMode = false
     private var barOffX = 0f
     private var barOffY = 0f
-    private var stripDownX = 0f
-    private var stripDownY = 0f
-    private var lastStripTapMs = 0L
-    private var lastStripTapX = 0f
-    private var lastStripTapY = 0f
     @Volatile
     private var sessionStarted = false
     private var revealPending = false
     private val touchSlop by lazy { ViewConfiguration.get(this).scaledTouchSlop.toFloat() }
-    private val doubleTapSlop by lazy { ViewConfiguration.get(this).scaledDoubleTapSlop.toFloat() }
     private val hideControlsRunnable = Runnable { hideControls() }
 
     private val reconnectRunnable = Runnable { reconnectNow() }
@@ -274,13 +266,10 @@ class SessionActivity : Activity() {
 
         videoContainer = findViewById(R.id.videoContainer)
         surfaceView = findViewById(R.id.surfaceView)
-        controls = findViewById(R.id.controls)
-        keyRow = findViewById(R.id.keyRow)
         statsText = findViewById(R.id.statsText)
-        textInput = findViewById(R.id.textInput)
-        zoomText = findViewById(R.id.zoomText)
         panelZoomText = findViewById(R.id.panelZoomText)
-        sideRail = findViewById(R.id.sideRail)
+        sideStrip = findViewById(R.id.sideStrip)
+        stripMouseButton = findViewById(R.id.stripMouseButton)
         panelSheet = findViewById(R.id.panelSheet)
         panelScrim = findViewById(R.id.panelScrim)
         dragMarker = findViewById(R.id.dragMarker)
@@ -355,8 +344,7 @@ class SessionActivity : Activity() {
         surfaceView.setOnTouchListener { _, event -> handleTouch(event); true }
 
         // The black strips beside the video belong to the container, so touches
-        // there reach this listener. A double tap toggles the control bar and
-        // the stats box.
+        // there reach this listener (PR 1: the double tap handler is gone).
         videoContainer.setOnTouchListener { _, event ->
             // #262 D6: tablet touch mode maps the black bars to the laptop
             // screen, so a touch there goes to the same touch handler.
@@ -369,40 +357,9 @@ class SessionActivity : Activity() {
                 handleTouch(event)
                 return@setOnTouchListener true
             }
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    stripDownX = event.x
-                    stripDownY = event.y
-                }
-                MotionEvent.ACTION_POINTER_DOWN -> lastStripTapMs = 0L
-                MotionEvent.ACTION_UP -> {
-                    val tapMoved = hypot(event.x - stripDownX, event.y - stripDownY)
-                    if (tapMoved < touchSlop) {
-                        val now = SystemClock.uptimeMillis()
-                        val sinceLast = now - lastStripTapMs
-                        val fromLast = hypot(event.x - lastStripTapX, event.y - lastStripTapY)
-                        if (sinceLast <= ViewConfiguration.getDoubleTapTimeout() && fromLast < doubleTapSlop) {
-                            lastStripTapMs = 0L
-                            toggleControls()
-                        } else {
-                            lastStripTapMs = now
-                            lastStripTapX = event.x
-                            lastStripTapY = event.y
-                        }
-                    }
-                }
-                MotionEvent.ACTION_CANCEL -> lastStripTapMs = 0L
-            }
             true
         }
 
-        findViewById<Button>(R.id.sendTextButton).setOnClickListener {
-            val text = textInput.text.toString()
-            if (text.isNotEmpty()) {
-                session.sendText(text)
-                textInput.setText("")
-            }
-        }
         buildKeyRow()
         setupRailAndPanel()
         setupFilesSheet()
@@ -464,25 +421,7 @@ class SessionActivity : Activity() {
                 session.requestMonitors()
             }
         }
-        findViewById<Button>(R.id.escButton).setOnClickListener {
-            sendKeyWithModifiers(KEY_ESCAPE)
-        }
-        findViewById<Button>(R.id.tabButton).setOnClickListener {
-            sendKeyWithModifiers(KEY_TAB)
-        }
-        findViewById<Button>(R.id.enterButton).setOnClickListener {
-            sendKeyWithModifiers(KEY_RETURN)
-        }
-        findViewById<Button>(R.id.backButton).setOnClickListener {
-            sendKeyWithModifiers(KEY_BACKSPACE)
-        }
-        findViewById<Button>(R.id.zoomOutButton).setOnClickListener {
-            zoomAbout(1f / ZOOM_STEP, videoContainer.width / 2f, videoContainer.height / 2f)
-        }
-        findViewById<Button>(R.id.zoomInButton).setOnClickListener {
-            zoomAbout(ZOOM_STEP, videoContainer.width / 2f, videoContainer.height / 2f)
-        }
-        zoomText.setOnClickListener {
+        panelZoomText.setOnClickListener {
             zoom = 1f
             panX = 0f
             panY = 0f
@@ -546,10 +485,6 @@ class SessionActivity : Activity() {
             updateAutoLockLabel()
         }
         updateAutoLockLabel()
-        qualityButton = findViewById(R.id.qualityButton)
-        qualityButton?.setOnClickListener {
-            setQualityPreset((qualityIndex + 1) % QUALITY_NAMES.size)
-        }
         updateQualityLabel()
         findViewById<Button>(R.id.reportButton).setOnClickListener {
             val report = session.connectionReport() +
@@ -561,16 +496,6 @@ class SessionActivity : Activity() {
                 .show()
         }
 
-        // Any touch on the bar keeps it on screen a bit longer; the keyboard
-        // (text field focused) also keeps it. A swipe up from the bottom edge
-        // brings the bar and stats back when they are hidden.
-        controls.setOnTouchListener { _, _ ->
-            scheduleHideControls()
-            false
-        }
-        textInput.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) mainHandler.removeCallbacks(hideControlsRunnable) else scheduleHideControls()
-        }
         setPill(SessionEvent.STARTED)
         showConnect(getString(R.string.connect_phase_finding))
         showControls()
@@ -631,44 +556,26 @@ class SessionActivity : Activity() {
         }
     }
 
+    /** PR 1: the top bar and stats show and hide. The right strip stays on. */
     private fun showControls() {
-        // #261: the small window shows video only, no rail and no buttons.
+        // #261: the small window shows video only, no strip and no buttons.
         if (inPip) return
-        controls.visibility = View.VISIBLE
         statsText.visibility = View.VISIBLE
         sessionTopBar?.visibility = View.VISIBLE
-        sideRail?.visibility = View.VISIBLE
         scheduleHideControls()
     }
 
     private fun scheduleHideControls() {
         mainHandler.removeCallbacks(hideControlsRunnable)
-        if (textInput.hasFocus()) return
         mainHandler.postDelayed(hideControlsRunnable, HIDE_OVERLAYS_MS)
     }
 
     private fun hideControls() {
-        if (destroyed || panelOpen || textInput.hasFocus()) return
-        controls.visibility = View.INVISIBLE
-        sideRail?.visibility = View.INVISIBLE
+        if (destroyed || panelOpen) return
         // Keep the reconnect message and the top bar on screen while not connected.
         if (connected) {
             statsText.visibility = View.INVISIBLE
             sessionTopBar?.visibility = View.INVISIBLE
-        }
-    }
-
-    /** Double tap on the black side strip: show both overlays or hide both. */
-    private fun toggleControls() {
-        if (controls.visibility == View.VISIBLE) {
-            textInput.clearFocus()
-            mainHandler.removeCallbacks(hideControlsRunnable)
-            controls.visibility = View.INVISIBLE
-            statsText.visibility = View.INVISIBLE
-            sessionTopBar?.visibility = View.INVISIBLE
-            sideRail?.visibility = View.INVISIBLE
-        } else {
-            showControls()
         }
     }
 
@@ -692,25 +599,10 @@ class SessionActivity : Activity() {
             getString(if (viewOnly) R.string.panel_view_only_on else R.string.panel_view_only_off)
     }
 
-    /** D2 (#193): the mouse buttons show only when the switch is on and input is allowed. */
+    /** D2 (#193): the mouse circle on the strip stays bright when input is allowed (PR 1). */
     private fun updateMouseButtons() {
-        val row = findViewById<View>(R.id.railMouseButtons)
         val shown = SessionUi.mouseButtonsShown(showMouseButtons, touchpadMode, viewOnly)
-        row.visibility = if (shown) {
-            View.VISIBLE
-        } else {
-            View.GONE
-        }
-    }
-
-    /** Send one mouse click at the last pointer position. */
-    private fun clickButton(button: Int) {
-        // In touchpad mode the pointer is the tracked pad position, not the last touch point.
-        val nx = if (touchpadMode) padX else normX(downX)
-        val ny = if (touchpadMode) padY else normY(downY)
-        session.sendMouseMove(nx, ny)
-        session.sendMouseButton(button, true, nx, ny)
-        session.sendMouseButton(button, false, nx, ny)
+        stripMouseButton?.alpha = if (shown) 1f else 0.5f
     }
 
     /** #263: read the connected external devices and redraw the Input page rows. */
@@ -871,13 +763,6 @@ class SessionActivity : Activity() {
     }
 
     private fun updateQualityLabel() {
-        val preset = getString(QUALITY_NAMES[qualityIndex])
-        val n = if (::session.isInitialized) session.numbers() else null
-        qualityButton?.text = if (n != null && !n.fps.isNaN() && !n.kbps.isNaN()) {
-            getString(R.string.key_quality_stats, preset, n.fps, n.kbps)
-        } else {
-            getString(R.string.key_quality, preset)
-        }
         updatePanelQualitySelection()
     }
 
@@ -888,6 +773,7 @@ class SessionActivity : Activity() {
 
     /** Build the optional row: Modifiers, F1-F12, F13-F24, Media and Copy info groups (#194). */
     private fun buildKeyRow() {
+        addEditKeys()
         val modsRow = addKeyGroup(R.string.key_group_modifiers)
         val mods = listOf(
             getString(R.string.label_ctrl) to MOD_CTRL,
@@ -934,36 +820,54 @@ class SessionActivity : Activity() {
         updateModifierButtons()
     }
 
-    /** Add one labelled group to the key row and return the row for its buttons (#194). */
+    /** Add one labelled group to the Shortcuts page key list and return its button row (#194). */
     private fun addKeyGroup(labelRes: Int): LinearLayout {
-        if (keyRow.childCount > 0) {
-            // A thin spacer between groups; height 1 so the gap does not grow the row.
-            val gap = View(this)
-            keyRow.addView(gap, LinearLayout.LayoutParams(resources.getDimensionPixelSize(R.dimen.space_3), 1))
-        }
-        val column = LinearLayout(this)
-        column.orientation = LinearLayout.VERTICAL
-        column.gravity = Gravity.CENTER_HORIZONTAL
+        val list = findViewById<LinearLayout>(R.id.panelKeysList)
         val label = TextView(this)
         label.setText(labelRes)
         label.setTextColor(getColor(R.color.rc_dim))
         label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_cap))
         label.gravity = Gravity.CENTER
-        column.addView(label)
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
-        column.addView(row)
-        keyRow.addView(column)
-        return row
+        val top = resources.getDimensionPixelSize(R.dimen.space_3)
+        if (list.childCount > 0) label.setPadding(0, top, 0, 0)
+        list.addView(label)
+        // Keys wrap into rows of four inside the vertical list.
+        lastKeyRow = null
+        lastKeyRowCount = 0
+        return nextKeyRow()
     }
 
-    /** Make a key button and add it to the group row. */
+    /** The current row for key buttons; a new row starts after four keys. */
+    private fun nextKeyRow(): LinearLayout {
+        val row = lastKeyRow
+        if (row != null && lastKeyRowCount < 4) {
+            lastKeyRowCount++
+            return row
+        }
+        val fresh = LinearLayout(this)
+        fresh.orientation = LinearLayout.HORIZONTAL
+        fresh.gravity = Gravity.CENTER_VERTICAL
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = resources.getDimensionPixelSize(R.dimen.space_1)
+        fresh.layoutParams = lp
+        findViewById<LinearLayout>(R.id.panelKeysList).addView(fresh)
+        lastKeyRow = fresh
+        lastKeyRowCount = 1
+        return fresh
+    }
+
+    /** Make a key button and add it to the current key row. */
     private fun makeRowButton(label: String, row: LinearLayout): Button {
-        val b = layoutInflater.inflate(R.layout.item_key, row, false) as Button
+        val target = if (row.childCount >= 4) nextKeyRow() else row
+        val b = layoutInflater.inflate(R.layout.item_key, target, false) as Button
         b.text = label
         b.contentDescription = label
-        row.addView(b)
+        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        lp.marginEnd = resources.getDimensionPixelSize(R.dimen.space_1) / 2
+        b.layoutParams = lp
+        target.addView(b)
         return b
     }
 
@@ -1441,46 +1345,31 @@ class SessionActivity : Activity() {
                 filesScrim?.visibility = View.GONE
             }
             mainHandler.removeCallbacks(hideControlsRunnable)
-            controls.visibility = View.INVISIBLE
             statsText.visibility = View.INVISIBLE
             sessionTopBar?.visibility = View.INVISIBLE
-            sideRail?.visibility = View.INVISIBLE
+            sideStrip?.visibility = View.INVISIBLE
         } else if (connected) {
-            // Back on the full screen: the rail and controls come back.
+            // Back on the full screen: the strip and controls come back.
+            if (SessionUi.stripVisible(inPip)) sideStrip?.visibility = View.VISIBLE
             showControls()
         }
     }
 
-    // -- right rail and panel (#254) ----------------------------------------
+    // -- right strip and panel (#254, PR 1) ---------------------------------
 
     private fun setupRailAndPanel() {
-        sideRail?.setOnTouchListener { _, _ ->
-            scheduleHideControls()
-            false
-        }
-        sideRail?.findViewById<Button>(R.id.railPanelButton)?.setOnClickListener {
+        sideStrip?.findViewById<View>(R.id.stripPanelButton)?.setOnClickListener {
             if (panelOpen) closePanel() else openPanel(PanelPage.DISPLAY)
         }
-        sideRail?.findViewById<Button>(R.id.railKeysButton)?.setOnClickListener {
-            if (panelOpen) showPanelPage(PanelPage.KEYBOARD) else openPanel(PanelPage.KEYBOARD)
-        }
-        sideRail?.findViewById<Button>(R.id.railShortcutsButton)?.setOnClickListener {
+        sideStrip?.findViewById<View>(R.id.stripKeyboardButton)?.setOnClickListener {
             if (panelOpen) showPanelPage(PanelPage.SHORTCUTS) else openPanel(PanelPage.SHORTCUTS)
         }
-        sideRail?.findViewById<Button>(R.id.railDesktopButton)?.setOnClickListener {
+        // PR 3 replaces this placeholder with the floating virtual mouse.
+        sideStrip?.findViewById<View>(R.id.stripDesktopButton)?.setOnClickListener {
             sendCombo(SessionUi.showDesktopCombo())
         }
-        sideRail?.findViewById<Button>(R.id.railWindowsButton)?.setOnClickListener {
-            sendCombo(SessionUi.switchWindowsCombo())
-        }
-        sideRail?.findViewById<Button>(R.id.mouseLeftButton)?.setOnClickListener {
-            clickButton(MOUSE_LEFT)
-        }
-        sideRail?.findViewById<Button>(R.id.mouseRightButton)?.setOnClickListener {
-            clickButton(MOUSE_RIGHT)
-        }
-        sideRail?.findViewById<Button>(R.id.mouseMiddleButton)?.setOnClickListener {
-            clickButton(MOUSE_MIDDLE)
+        sideStrip?.findViewById<View>(R.id.stripWindowsButton)?.setOnClickListener {
+            sendCombo(SessionUi.expandWindowsCombo())
         }
         panelScrim?.setOnClickListener { closePanel() }
         findViewById<Button>(R.id.panelCloseButton).setOnClickListener { closePanel() }
@@ -1490,20 +1379,13 @@ class SessionActivity : Activity() {
         findViewById<Button>(R.id.panelTabInput).setOnClickListener {
             showPanelPage(PanelPage.INPUT)
         }
-        findViewById<Button>(R.id.panelTabSecurity).setOnClickListener {
-            showPanelPage(PanelPage.SECURITY)
-        }
         findViewById<Button>(R.id.panelTabTools).setOnClickListener {
             showPanelPage(PanelPage.TOOLS)
         }
         findViewById<Button>(R.id.panelTabShortcuts).setOnClickListener {
             showPanelPage(PanelPage.SHORTCUTS)
         }
-        findViewById<Button>(R.id.panelTabKeyboard).setOnClickListener {
-            showPanelPage(PanelPage.KEYBOARD)
-        }
         setupShortcuts()
-        setupKeyboard()
         findViewById<Button>(R.id.filesButton).setOnClickListener { openFilesSheet() }
         findViewById<Button>(R.id.panelZoomOutButton).setOnClickListener {
             zoomAbout(1f / ZOOM_STEP, videoContainer.width / 2f, videoContainer.height / 2f)
@@ -1557,7 +1439,6 @@ class SessionActivity : Activity() {
     private fun openFilesSheet() {
         filesOpen = true
         mainHandler.removeCallbacks(hideControlsRunnable)
-        textInput.clearFocus()
         if (panelOpen) closePanel()
         filesScrim?.visibility = View.VISIBLE
         filesSheet?.visibility = View.VISIBLE
@@ -1756,7 +1637,6 @@ class SessionActivity : Activity() {
     /** Build the Windows shortcuts grid once from ShortcutAction (#256). */
     private fun setupShortcuts() {
         populateShortcuts(findViewById(R.id.panelShortcutsList))
-        populateShortcuts(findViewById(R.id.kbShortcutsList))
     }
 
     private fun populateShortcuts(list: LinearLayout) {
@@ -1776,79 +1656,20 @@ class SessionActivity : Activity() {
         }
     }
 
-    /** Keyboard page: Text, Shortcuts and PC Keyboard tabs (#257). */
-    private fun setupKeyboard() {
-        findViewById<Button>(R.id.kbTabText).setOnClickListener { showKeyboardTab(0) }
-        findViewById<Button>(R.id.kbTabShortcuts).setOnClickListener { showKeyboardTab(1) }
-        findViewById<Button>(R.id.kbTabPc).setOnClickListener { showKeyboardTab(2) }
-        val input = findViewById<EditText>(R.id.kbTextInput)
-        findViewById<Button>(R.id.kbSendButton).setOnClickListener {
-            val text = input.text.toString()
-            if (text.isNotEmpty()) {
-                session.sendText(text)
-                input.setText("")
-            }
-        }
-        buildPcKeyboard()
-        showKeyboardTab(0)
-    }
-
-    private fun showKeyboardTab(tab: Int) {
-        val pages = intArrayOf(R.id.kbPageText, R.id.kbPageShortcuts, R.id.kbPagePc)
-        for (i in pages.indices) {
-            findViewById<View>(pages[i]).visibility = if (i == tab) View.VISIBLE else View.GONE
-        }
-        val tabs = intArrayOf(R.id.kbTabText, R.id.kbTabShortcuts, R.id.kbTabPc)
-        for (i in tabs.indices) styleChoiceButton(findViewById(tabs[i]), i == tab)
-    }
-
-    private fun buildPcKeyboard() {
-        val list = findViewById<LinearLayout>(R.id.kbPcList)
-        val rows = listOf("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm", ".,-_/@:")
-        for (row in rows) {
-            val line = LinearLayout(this)
-            line.orientation = LinearLayout.HORIZONTAL
-            for (ch in row) {
-                val b = layoutInflater.inflate(R.layout.item_key, line, false) as Button
-                b.text = ch.toString()
-                b.contentDescription = ch.toString()
-                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                lp.marginEnd = resources.getDimensionPixelSize(R.dimen.space_1) / 2
-                b.layoutParams = lp
-                b.setOnClickListener { sendCombo(KeyCombo(ch.code, 0)) }
-                line.addView(b)
-            }
-            list.addView(line)
-        }
-        val actions = LinearLayout(this)
-        actions.orientation = LinearLayout.HORIZONTAL
-        val actionKeys = listOf(
+    /** Esc, Tab, Backspace, Enter and Space keys at the top of the Shortcuts keys (PR 1). */
+    private fun addEditKeys() {
+        val row = addKeyGroup(R.string.key_group_edit)
+        val keys = listOf(
             getString(R.string.action_esc) to KEY_ESCAPE,
             getString(R.string.action_tab) to KEY_TAB,
             getString(R.string.action_bksp) to KEY_BACKSPACE,
             getString(R.string.action_enter) to KEY_RETURN,
+            getString(R.string.kb_space) to 0x20,
         )
-        for ((label, keysym) in actionKeys) {
-            val b = layoutInflater.inflate(R.layout.item_key, actions, false) as Button
-            b.text = label
-            b.contentDescription = label
-            val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            lp.marginEnd = resources.getDimensionPixelSize(R.dimen.space_1) / 2
-            b.layoutParams = lp
-            b.setOnClickListener { sendCombo(KeyCombo(keysym, 0)) }
-            actions.addView(b)
+        for ((label, keysym) in keys) {
+            val b = makeRowButton(label, row)
+            b.setOnClickListener { sendKeyWithModifiers(keysym) }
         }
-        list.addView(actions)
-        val space = layoutInflater.inflate(R.layout.item_key, list, false) as Button
-        space.text = getString(R.string.kb_space)
-        space.contentDescription = getString(R.string.kb_space)
-        val lp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        lp.topMargin = resources.getDimensionPixelSize(R.dimen.space_1)
-        space.layoutParams = lp
-        space.setOnClickListener { sendCombo(KeyCombo(0x20, 0)) }
-        list.addView(space)
     }
 
     private fun shortcutLabel(action: ShortcutAction): Int = when (action) {
@@ -1915,7 +1736,6 @@ class SessionActivity : Activity() {
     private fun openPanel(page: PanelPage) {
         panelOpen = true
         mainHandler.removeCallbacks(hideControlsRunnable)
-        textInput.clearFocus()
         panelScrim?.visibility = View.VISIBLE
         panelSheet?.visibility = View.VISIBLE
         showPanelPage(page)
@@ -1933,10 +1753,8 @@ class SessionActivity : Activity() {
         val pages = mapOf(
             PanelPage.DISPLAY to R.id.panelPageDisplay,
             PanelPage.INPUT to R.id.panelPageInput,
-            PanelPage.SECURITY to R.id.panelPageSecurity,
             PanelPage.TOOLS to R.id.panelPageTools,
             PanelPage.SHORTCUTS to R.id.panelPageShortcuts,
-            PanelPage.KEYBOARD to R.id.panelPageKeyboard,
         )
         for ((item, id) in pages) {
             findViewById<View>(id).visibility = if (item == page) View.VISIBLE else View.GONE
@@ -1944,10 +1762,8 @@ class SessionActivity : Activity() {
         val tabs = mapOf(
             PanelPage.DISPLAY to R.id.panelTabDisplay,
             PanelPage.INPUT to R.id.panelTabInput,
-            PanelPage.SECURITY to R.id.panelTabSecurity,
             PanelPage.TOOLS to R.id.panelTabTools,
             PanelPage.SHORTCUTS to R.id.panelTabShortcuts,
-            PanelPage.KEYBOARD to R.id.panelTabKeyboard,
         )
         for ((item, id) in tabs) {
             val tab = findViewById<Button>(id)
@@ -2008,8 +1824,7 @@ class SessionActivity : Activity() {
         updatePointer()
         // CountUp for the zoom percent, the only motion on the session screen.
         val pct = (zoom * 100).roundToInt()
-        UiMotion.countUp(zoomText, zoomShown, pct, { p -> getString(R.string.zoom_percent, p) })
-        panelZoomText.text = getString(R.string.zoom_percent, pct)
+        UiMotion.countUp(panelZoomText, zoomShown, pct, { p -> getString(R.string.zoom_percent, p) })
         zoomShown = pct
     }
 
@@ -2159,7 +1974,7 @@ class SessionActivity : Activity() {
                 downX = event.x
                 downY = event.y
                 movedDist = 0f
-                if (controls.visibility != View.VISIBLE && event.y >= surfaceView.height - REVEAL_EDGE_PX) {
+                if (sessionTopBar?.visibility != View.VISIBLE && event.y >= surfaceView.height - REVEAL_EDGE_PX) {
                     revealPending = true
                     lastX = event.x
                     lastY = event.y
@@ -2291,7 +2106,7 @@ class SessionActivity : Activity() {
                 gestureMode = MODE_NONE
                 wheelAccumX = 0f
                 wheelAccumY = 0f
-                revealPending = controls.visibility != View.VISIBLE &&
+                revealPending = sessionTopBar?.visibility != View.VISIBLE &&
                     event.y >= surfaceView.height - REVEAL_EDGE_PX
             }
             MotionEvent.ACTION_POINTER_DOWN -> {

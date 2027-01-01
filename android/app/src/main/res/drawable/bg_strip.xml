@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Right strip (PR 1): dark rounded strip behind the five controls. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/rc_panel" />
+    <stroke android:width="@dimen/stroke" android:color="@color/rc_line" />
+    <corners android:radius="@dimen/radius_card" />
+</shape>

@@ -142,32 +142,29 @@ the `T_CURSOR` echo packets. Both stay inside the video rect, also when the
 video is zoomed or panned. It hides when the session is not connected, or in
 Direct touch mode when the host says not visible.
 
-The bottom panel (`controls`, `bg_panel_bottom`) has two rows:
-
-- The key row (`keyRow`): Ctrl, Alt, Shift, Win, F1..F24, media keys and
-  Copy info. Keys are `item_key.xml` buttons with the `KeyButton` style. A
-  sticky modifier that is on uses the accent fill and its content description
-  says `on` or `off`. The key row stays visible; the rail `Keys` button opens the Keyboard page.
-- The command area (`controlBar`): first the text field and `Send`, then a
-  scrollable row with paste, Esc, Tab, Enter, Bksp, zoom out, zoom percent,
-  zoom in and quality.
-
-The right rail (`sideRail`) sits at the end edge and shows with the controls.
-It has `Panel`, `Keys`, `Shortcuts`, `Desktop` (Win+D) and `Windows` (Alt+Tab).
-When `Show mouse buttons` is on in the Input page, or `Virtual mouse` is on,
-a row of `Left`, `Right` and `Middle` buttons sits above the rail. It hides
-when both are off or the session is view-only (#193).
+The right strip (`sideStrip`, `bg_strip`) sits at the end edge and is always
+visible in the session (PR 1). It hides in PiP and in the mini window. It has
+five controls top to bottom: `Panel`, `Keys`, `Mouse`, `Desktop` (Win+D) and
+`Windows` (Win+Tab, Task View). Each control is a 56 dp touch target with a
+24 dp icon and a 12 sp label (`StripButton`, `StripIcon`, `StripLabel`).
+Touches outside the controls pass to the video. A double tap on the black
+strip does nothing now.
 
 `Panel` opens the panel sheet (`panelSheet`, `bg_panel_sheet`) over a dim
-layer. Tap the dim layer, `Close` or system back to close it. The sheet has
-four tabs and pages:
+layer. Tap the dim layer, `Close` or system back to close it. `Keys` on the
+strip opens the panel on the Shortcuts page. The sheet has four tabs and
+pages:
 
-- **Display:** `Screens`, quality presets (Low, Medium, High), frame rate choices (20, 30, 60 fps), `Full screen: On/Off` and `Scale` (-, percent, +). A picked preset or frame rate marks the matching buttons with the accent fill.
+- **Display:** `Screens`, quality presets (Low, Medium, High), frame rate choices (20, 30, 60 fps), `Full screen: On/Off` and `Scale` (-, percent, +). A picked preset or frame rate marks the matching buttons with the accent fill. The zoom percent (`panelZoomText`) is here.
 - **Input:** the `Virtual mouse` switch (the video's `Cursor Mode`), a short gesture hint, the `Show mouse buttons` switch and the device card (#263): a row for each connected Gamepad, Keyboard and Mouse (icon, 14 sp name, state word right with the device name) and a Microphone row with dim `None`. Rows for missing devices stay out.
-- **Security:** `Priv:on` or `Priv:off`, a short note, `Mute host` (sends the media mute key) and `Lock on leave: On/Off` (asks the laptop to lock when the session ends).
-- **Tools:** `Get clip`, `Rotate code`, `Power` and `Report`.
-- **Shortcuts:** full-width `KeyButton` rows for Copy, Paste, Cut, Select all, Undo, Save, Start, Show desktop, Switch windows, Lock screen, Close window, Screen snip and Escape.
-- **Keyboard:** three tabs. `Text` sends typed text, `Shortcuts` shows the same shortcut rows, and `PC keyboard` shows letter, digit and punctuation keys plus Esc, Tab, Bksp, Enter and Space. Tapping the dim layer closes the sheet.
+- **Tools:** merged Security and Tools page (PR 1): `Paste`, `Get clip`, `Files`, `Power`, `Rotate code`, `Report`, the `Priv:on/off`, `Mute host` and `Lock on leave: On/Off` buttons, and the `Panel: View only` button. `Priv`, view only and auto-lock have a short note.
+- **Shortcuts:** full-width `KeyButton` rows for Copy, Paste, Cut, Select all, Undo, Save, Start, Show desktop, Switch windows, Lock screen, Close window, Screen snip and Escape. Under them is the key list (`panelKeysList`) with a row of keys per group: Keys (Esc, Tab, Bksp, Enter, Space), Modifiers (Ctrl, Alt, Shift, Win), F1-F12, F13-F24, Media and Copy info. Keys are `item_key.xml` buttons with the `KeyButton` style; a key group row holds up to four keys. A sticky modifier that is on uses the accent fill and its content description says `on` or `off`.
+
+The bottom panel (`controls`), the old rail (`sideRail`), the rail mouse
+buttons row and the Keyboard page are gone (PR 1). Clipboard, Files, Power,
+Rotate code, view only and auto-lock moved to Tools; the key row, Esc, Tab,
+Backspace and Enter moved to Shortcuts. The mouse circle on the strip is a
+placeholder until PR 3.
 
 The drag lock marker sits at the top center. The zoom percent is the only
 moving element on this screen (CountUp). The panel opens and closes without

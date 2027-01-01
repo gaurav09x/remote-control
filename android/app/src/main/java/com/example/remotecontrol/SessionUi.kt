@@ -9,8 +9,8 @@ enum class AudioPanelState { OFF, ON, UNAVAILABLE }
 /** Session events that change the top bar pill. */
 enum class SessionEvent { STARTED, CONNECTED, RETRY, STOPPED }
 
-/** Pages in the session panel. */
-enum class PanelPage { DISPLAY, INPUT, SECURITY, TOOLS, SHORTCUTS, KEYBOARD }
+/** Pages in the session panel (PR 1: Security merged into Tools, Keyboard removed). */
+enum class PanelPage { DISPLAY, INPUT, TOOLS, SHORTCUTS }
 
 /** Windows shortcuts sent from the shortcuts page (#256). */
 enum class ShortcutAction(val keysym: Int, val modifiers: Int) {
@@ -55,6 +55,12 @@ object SessionUi {
 
     /** Alt+Tab: switch windows on the laptop. */
     fun switchWindowsCombo(): KeyCombo = KeyCombo(KEY_TAB, MOD_ALT)
+
+    /** Win+Tab: expand all windows (Task View) on the laptop (PR 1). */
+    fun expandWindowsCombo(): KeyCombo = KeyCombo(KEY_TAB, MOD_SUPER)
+
+    /** True when the right strip shows: in the session only, not in PiP (PR 1). */
+    fun stripVisible(inPip: Boolean): Boolean = !inPip
 
     /** True when the black bars act as touch area: tablet mode on and input allowed (#262 D6). */
     fun tabletTouchActive(on: Boolean, viewOnly: Boolean): Boolean = on && inputAllowed(viewOnly)

@@ -374,7 +374,7 @@ order, one PR each. PR 0 is the arrow cursor work already in the tree.
 - Real phone check list in `docs/TESTING.md` (arrow size, tip position, look).
   Not checked on a real phone yet.
 
-### PR 1. Permanent right strip and panel merge (no wire change)
+### PR 1. Permanent right strip and panel merge (done)
 - One dark strip on the right edge, always visible in the session (hidden in
   PiP and mini window). Five controls, top to bottom: `Panel`, `Keyboard`,
   mouse circle (PR 3), `Show Desktop`, `Expand All Windows`.
