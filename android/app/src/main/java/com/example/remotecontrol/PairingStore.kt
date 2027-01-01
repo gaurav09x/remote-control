@@ -248,6 +248,20 @@ object PairingStore {
             .putInt(KEY_QUALITY, index).apply()
     }
 
+    /** True when the last session to this laptop fell back from HEVC (PR 4). */
+    fun loadSkipHevc(ctx: Context, key: String): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("skip_hevc_$key", false)
+
+    /** Remember that this laptop should send H.264 from the start (PR 4). */
+    fun saveSkipHevc(ctx: Context, key: String, skip: Boolean) {
+        try {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean("skip_hevc_$key", skip).apply()
+        } catch (_: Exception) {
+        }
+    }
+
     /** Forget the saved preset, e.g. when a different laptop is picked. */
     fun resetQualityIndex(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

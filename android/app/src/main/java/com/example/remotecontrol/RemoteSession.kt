@@ -14,7 +14,7 @@ import kotlin.math.max
 const val INPUT_RESEND_MIN_NS = 30_000_000L
 
 /** Capabilities the app advertises in HELLO: feedback, reject reason and FEC. */
-const val CLIENT_CAPS_FLAGS = CAP_FEEDBACK or CAP_REJECT_REASON or CAP_AUDIO or CAP_FEC or CAP_CAPTURE_SIZE or CAP_FILE_TRANSFER
+const val CLIENT_CAPS_FLAGS = CAP_FEEDBACK or CAP_REJECT_REASON or CAP_AUDIO or CAP_FEC or CAP_CAPTURE_SIZE or CAP_FILE_TRANSFER or CAP_CODEC_SWITCH
 
 /** One file the phone sends (#138): local copy, base name and crc32. */
 class FileSend(val file: java.io.File, val name: String, val crc32: Int)
@@ -106,6 +106,9 @@ class RemoteSession(
         /** File send progress or result (#138). [sent] of [total] bytes. */
         fun onFileState(state: FileSendState, sent: Long, total: Long, message: String) {}
 
+        /** The phone fell back from HEVC to H.264 (PR 4): skip HEVC next time. */
+        fun onCodecFallback() {}
+
         /** retryable=false means the pair was rejected (bad code/host id): do
          *  not retry, because every failed HELLO counts toward the host's
          *  lockout after 10 failures in 60 s. */
@@ -134,7 +137,11 @@ class RemoteSession(
     @Volatile
     var videoCodec: Int = CODEC_H264
         private set
-    private val hevcSupported: Boolean by lazy { decoderSupportsHevc() }
+    /** True when the last session to this laptop fell back to H.264 (PR 4). */
+    var skipHevc: Boolean = false
+    private val hevcSupported: Boolean by lazy { !skipHevc && decoderSupportsHevc() }
+    private var codecAsked = false
+    private var firstHevcKeyframeNs = 0L
     /** HELLO_REJECT reason byte; null with an old host or no answer yet. */
     @Volatile
     var rejectReason: Int? = null
@@ -708,7 +715,12 @@ class RemoteSession(
                     return
                 }
             }
-            decoder = H264Decoder(surface, screenWidth, screenHeight, videoCodec, screenFps)
+            decoder = try {
+                H264Decoder(surface, screenWidth, screenHeight, videoCodec, screenFps)
+            } catch (_: Exception) {
+                requestCodecSwitch(CODEC_H264)
+                null
+            }
             lastVideoNs = System.nanoTime()
             lastInputNs = System.nanoTime()
             idle = false
@@ -867,6 +879,19 @@ class RemoteSession(
                 } catch (_: Exception) {
                 }
             }
+            T_CODEC_STATE -> {
+                try {
+                    val (codec, status) = unpackCodecState(payload)
+                    if (status == CODEC_SWITCH_OK && codec != videoCodec) {
+                        videoCodec = codec
+                        framesReceived = 0
+                        firstHevcKeyframeNs = 0L
+                        recoverDecoder()
+                        if (codec == CODEC_H264) listener.onCodecFallback()
+                    }
+                } catch (_: Exception) {
+                }
+            }
             T_CAPTURE_SIZE_RESULT -> {
                 try {
                     val (width, height, status) = unpackCaptureSizeResult(payload)
@@ -944,6 +969,12 @@ class RemoteSession(
         fbFrames += 1
         synchronized(adaptLock) { adaptReceived += 1 }
         if (frame.keyframe) keyframesReceived += 1
+        if (frame.keyframe && videoCodec == CODEC_HEVC && firstHevcKeyframeNs == 0L) {
+            firstHevcKeyframeNs = recvNs
+        }
+        if (videoCodec == CODEC_HEVC && hevcStalled(recvNs, firstHevcKeyframeNs, framesReceived)) {
+            requestCodecSwitch(CODEC_H264)
+        }
 
         val d = decoder ?: return
         if (!frameGate.shouldSubmit(frame.keyframe)) return
@@ -952,6 +983,7 @@ class RemoteSession(
             d.submit(frame.data, frame.captureNs / 1000)
         } catch (_: Exception) {
             decodeErrors += 1
+            requestCodecSwitch(CODEC_H264)
             recoverDecoder()
             return
         }
@@ -993,6 +1025,17 @@ class RemoteSession(
             lastE2eUs = e2eUs
         }
         maybeSendStats(t1)
+    }
+
+    /** Ask the host for another codec once, only when both sides can switch (PR 4). */
+    private fun requestCodecSwitch(codec: Int) {
+        if (codecAsked) return
+        if (!codecFallbackNeeded(videoCodec, caps?.flags ?: 0, codecAsked, true)) return
+        codecAsked = true
+        try {
+            sendRaw(c2h.seal(T_CODEC_REQ, packCodecReq(codec)))
+        } catch (_: Exception) {
+        }
     }
 
     private fun recoverDecoder() {

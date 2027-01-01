@@ -1084,6 +1084,11 @@ class SessionActivity : Activity() {
             }
         }
 
+        override fun onCodecFallback() {
+            // PR 4: next session to this laptop lists H.264 only.
+            PairingStore.saveSkipHevc(this@SessionActivity, laptopKey(), true)
+        }
+
         override fun onStats(text: String) {
             mainHandler.post {
                 if (!destroyed && connected) {
@@ -1298,7 +1303,14 @@ class SessionActivity : Activity() {
         RemoteSession(
             host, port, code, hostId, sessionListener, relayHost, relayPort, room,
             PairingStore.phoneIdHex(this),
-        ).also { it.preferredMonitor = monitorIndex }
+        ).also {
+            it.preferredMonitor = monitorIndex
+            // PR 4: skip HEVC for a laptop that fell back to H.264 before.
+            it.skipHevc = PairingStore.loadSkipHevc(this, laptopKey())
+        }
+
+    /** Key for per-laptop settings: host id, or host:port for an old entry. */
+    private fun laptopKey(): String = hostId.ifBlank { "$host:$port" }
 
     private fun scheduleReconnect(message: String) {
         if (destroyed || pairingRejected || reconnectScheduled) return

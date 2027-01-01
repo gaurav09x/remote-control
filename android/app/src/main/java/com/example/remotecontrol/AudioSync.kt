@@ -19,7 +19,7 @@ const val AUDIO_SEEK_PRE_ROLL_NS = 80_000_000L
 /** Capabilities the app lists in HELLO. CAP_AUDIO only when the phone can decode Opus. */
 fun clientCapsFlags(audioSupported: Boolean): Int =
     CAP_FEEDBACK or CAP_REJECT_REASON or CAP_FEC or CAP_CAPTURE_SIZE or CAP_FILE_TRANSFER or
-        (if (audioSupported) CAP_AUDIO else 0)
+        CAP_CODEC_SWITCH or (if (audioSupported) CAP_AUDIO else 0)
 
 /**
  * Small jitter buffer for Opus frames. It holds [prefill] frames before the

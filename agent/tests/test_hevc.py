@@ -108,7 +108,7 @@ def test_python_phone_gets_hevc(capsys):
         assert c.stats.frames_received > 0
         assert c.stats.keyframes_received >= 1
         out = capsys.readouterr().out
-        assert "client HELLO caps: flags=0x57 codecs=h264,hevc" in out
+        assert "client HELLO caps: flags=0x77 codecs=h264,hevc" in out
         assert "session codec: hevc (libx265), FEC on" in out or (
             "session codec: hevc (" in out and "), FEC on" in out
         )

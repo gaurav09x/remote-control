@@ -74,6 +74,8 @@ const val T_CLIPBOARD_SET = 0x1D
 const val T_CLIPBOARD_GET = 0x1E
 const val T_CLIPBOARD_DATA = 0x1F
 const val T_CLIPBOARD_ACK = 0x2D  // host -> phone: <u8 status> ack for CLIPBOARD_SET (#127)
+const val T_CODEC_REQ = 0x2E  // phone -> host: <u8 codec id> switch the session codec
+const val T_CODEC_STATE = 0x2F  // host -> phone: <u8 codec id, u8 status>
 const val T_WAKE = 0x20
 const val T_WAKE_ACK = 0x21
 const val T_ROTATE_CODE = 0x22
@@ -130,6 +132,7 @@ const val CAP_AUDIO = 0x04
 const val CAP_FILE_TRANSFER = 0x08
 const val CAP_FEC = 0x10
 const val CAP_CAPTURE_SIZE = 0x40
+const val CAP_CODEC_SWITCH = 0x20
 
 const val CODEC_H264 = 1
 const val CODEC_HEVC = 2
@@ -837,6 +840,35 @@ fun unpackCursor(payload: ByteArray): Triple<Int, Int, Boolean> {
 fun unpackCaptureSizeResult(payload: ByteArray): Triple<Int, Int, Int> {
     if (payload.size != 5) throw ProtocolException("bad capture size result payload size")
     return Triple(u16(payload, 0), u16(payload, 2), payload[4].toInt() and 0xFF)
+}
+
+// Codec switch (PR 4) ------------------------------------------------------
+
+const val CODEC_SWITCH_OK = 0
+const val CODEC_SWITCH_NOT_SUPPORTED = 1
+const val CODEC_SWITCH_FAILED = 2
+
+/** T_CODEC_REQ payload: one codec id byte. */
+fun packCodecReq(codec: Int): ByteArray {
+    require(codec == CODEC_H264 || codec == CODEC_HEVC) { "unknown codec id $codec" }
+    return byteArrayOf(codec.toByte())
+}
+
+/** Codec id from a T_CODEC_REQ payload, or null when it is malformed. */
+fun unpackCodecReq(payload: ByteArray): Int? {
+    if (payload.size != 1) return null
+    val codec = payload[0].toInt() and 0xFF
+    return if (codec == CODEC_H264 || codec == CODEC_HEVC) codec else null
+}
+
+/** T_CODEC_STATE payload: <u8 codec id, u8 status>. */
+fun packCodecState(codec: Int, status: Int): ByteArray =
+    byteArrayOf(codec.toByte(), status.toByte())
+
+/** Return (codec id, status) from a T_CODEC_STATE payload. */
+fun unpackCodecState(payload: ByteArray): Pair<Int, Int> {
+    if (payload.size != 2) throw ProtocolException("bad codec state payload size")
+    return (payload[0].toInt() and 0xFF) to (payload[1].toInt() and 0xFF)
 }
 
 // File transfer (#138) ------------------------------------------------------

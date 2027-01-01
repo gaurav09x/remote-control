@@ -40,6 +40,8 @@ from remotecontrol.protocol import (  # noqa: E402
     pack_audio_state,
     pack_clipboard_ack,
     pack_clipboard_data,
+    pack_codec_req,
+    pack_codec_state,
     pack_file_accept,
     pack_file_chunk,
     pack_file_chunk_ack,
@@ -160,6 +162,10 @@ def main() -> int:
         "audio_config_clamped_low": pack_audio_config(1).hex(),
         "audio_config_clamped_high": pack_audio_config(999).hex(),
         "clipboard_ack_ok": pack_clipboard_ack(0).hex(),
+        "codec_req_h264": pack_codec_req(1).hex(),
+        "codec_req_hevc": pack_codec_req(2).hex(),
+        "codec_state_ok": pack_codec_state(1, 0).hex(),
+        "codec_state_failed": pack_codec_state(2, 2).hex(),
         "clipboard_ack_error": pack_clipboard_ack(1).hex(),
         # File transfer (#138): payloads only, no sealing. xid 0x01020304.
         "file_offer": pack_file_offer(

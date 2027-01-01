@@ -231,3 +231,16 @@ and project link (accent, tappable).
   the `N saved` chip. No empty space is left above the form.
 - Status lines always say what to do next, for example a scan hint or a
   retry message. A state never uses color alone.
+
+## Codec fallback (PR 4)
+
+- HELLO lists H.265 only when the phone has a hardware HEVC decoder (API 29+,
+  `isHardwareAccelerated`) or any HEVC decoder on older APIs, and the model is
+  not in `HEVC_BLOCKED_MODELS`.
+- On a decoder create failure, a MediaCodec error, or no decoded HEVC frame 3 s
+  after the first keyframe, the phone sends `CODEC_REQ(H264)` once when the
+  session has `CAP_CODEC_SWITCH` (`0x20`).
+- On `CODEC_STATE` status 0 the phone rebuilds its decoder and asks for a
+  keyframe. The switch to H.264 is saved per laptop (`skip_hevc_<key>` in the
+  `pairing` prefs), so the next session lists H.264 only.
+- No new screen or color. The fallback is silent; the stream keeps playing.

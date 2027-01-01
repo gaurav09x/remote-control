@@ -29,11 +29,13 @@ from .protocol import (
     AUDIO_REASON_OK,
     CAP_AUDIO,
     CAP_CAPTURE_SIZE,
+    CAP_CODEC_SWITCH,
     CAP_FEC,
     CAP_FEEDBACK,
     CAP_REJECT_REASON,
     CODEC_H264,
     CODEC_HEVC,
+    CODEC_SWITCH_OK,
     DEFAULT_MTU,
     HEADER_SIZE,
     REJECT_APPROVAL,
@@ -46,6 +48,8 @@ from .protocol import (
     T_CLIPBOARD_DATA,
     T_CLIPBOARD_GET,
     T_CLIPBOARD_SET,
+    T_CODEC_REQ,
+    T_CODEC_STATE,
     T_CURSOR,
     T_HELLO,
     T_HELLO_ACK,
@@ -72,6 +76,7 @@ from .protocol import (
     pack_audio_config,
     pack_audio_state,
     pack_capture_size,
+    pack_codec_req,
     pack_hello,
     pack_idle,
     pack_power,
@@ -83,6 +88,7 @@ from .protocol import (
     unpack_capture_size_result,
     unpack_clipboard_ack,
     unpack_clipboard_data,
+    unpack_codec_state,
     unpack_header,
     unpack_hello_ack,
     unpack_monitors_result,
@@ -94,7 +100,10 @@ from .stats import SessionStats
 # Capabilities the reference phone advertises in HELLO.
 # CAP_FEC: the phone can rebuild one lost video fragment from the host's
 # repeat and parity datagrams (#135).
-CLIENT_CAPS_FLAGS = CAP_FEEDBACK | CAP_REJECT_REASON | CAP_AUDIO | CAP_FEC | CAP_CAPTURE_SIZE
+CLIENT_CAPS_FLAGS = (
+    CAP_FEEDBACK | CAP_REJECT_REASON | CAP_AUDIO | CAP_FEC | CAP_CAPTURE_SIZE
+    | CAP_CODEC_SWITCH
+)
 # The Python phone can decode HEVC too. Phones that cannot (Android today)
 # send H.264 only and the host keeps H.264 for them.
 CLIENT_CODECS = (CODEC_H264, CODEC_HEVC)
@@ -486,6 +495,13 @@ class PhoneClient:
             self.c2h.seal(T_CAPTURE_SIZE, pack_capture_size(width, height)), self.host_addr
         )
 
+    def request_codec(self, codec: int) -> None:
+        """Ask the host to switch the session codec (PR 4). Reply in codec_state."""
+        self.codec_state = None
+        self.sock.sendto(
+            self.c2h.seal(T_CODEC_REQ, pack_codec_req(codec)), self.host_addr
+        )
+
     def _send_clipboard(self, ptype: int, payload: bytes) -> None:
         if self.host_addr is None:
             return
@@ -647,6 +663,13 @@ class PhoneClient:
                     self.capture_size = unpack_capture_size_result(payload)
                 except ProtocolError:
                     pass
+            elif t == T_CODEC_STATE:
+                try:
+                    self.codec_state = unpack_codec_state(payload)
+                except ProtocolError:
+                    pass
+                else:
+                    self._on_codec_state(*self.codec_state)
             elif t == T_AUDIO:
                 self.stats.bytes_received += len(data)
                 try:
@@ -680,6 +703,21 @@ class PhoneClient:
         self._maybe_send_idle()
         self._maybe_adapt()
         self._maybe_send_feedback()
+
+    def _on_codec_state(self, codec: int, status: int) -> None:
+        """Rebuild the decoder after a codec switch (PR 4)."""
+        if status != CODEC_SWITCH_OK or codec == self.video_codec:
+            return
+        self.video_codec = codec
+        if self.decoder is not None:
+            try:
+                self.decoder.close()
+            except Exception:
+                pass
+            self.decoder = H264Decoder(
+                codec="hevc" if codec == CODEC_HEVC else "h264"
+            )
+            self._request_keyframe()
 
     def _maybe_send_idle(self) -> None:
         if self.idle_after_s <= 0 or self.idle or not self.connected:

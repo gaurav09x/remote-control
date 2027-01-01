@@ -71,6 +71,8 @@ Receiver replay protection: a 4096-packet sliding window rejects duplicate and o
 | 0x2B | CAPTURE_SIZE | phone -> host | `<u16 width, u16 height>`: 0, 0 = native size |
 | 0x2C | CAPTURE_SIZE_RESULT | host -> phone | `<u16 width, u16 height, u8 status>`: 0 ok, 1 not supported, 2 bad |
 | 0x2D | CLIPBOARD_ACK | host -> phone | `<u8 status>` answer to CLIPBOARD_SET: 0 ok, 1 unavailable or failed |
+| 0x2E | CODEC_REQ | phone -> host | `<u8 codec id>`: 1 H.264, 2 H.265; only with `0x20` |
+| 0x2F | CODEC_STATE | host -> phone | `<u8 codec id, u8 status>`: 0 ok, 1 not supported, 2 failed |
 | 0x30 | FILE_OFFER | sender -> receiver | `<u32 xid, u16 name_len, u64 size, u32 crc32, utf8 name>` |
 | 0x31 | FILE_ACCEPT | receiver -> sender | `<u32 xid, u8 status>`: 0 ok, 1 refused, 2 no space, 3 bad path |
 | 0x32 | FILE_CHUNK | sender -> receiver | `<u32 xid, u32 offset, u16 len, bytes data>` |
@@ -162,7 +164,7 @@ offset size field
 ```
 
 - Flags: `0x01` feedback, `0x02` reject reason, `0x04` audio, `0x08` file
-  transfer, `0x10` FEC.
+  transfer, `0x10` FEC, `0x20` codec switch, `0x40` capture size.
 - Codec ids: `1` H.264, `2` H.265.
 - The host picks the set both sides support: common flags (AND) and codecs
   that are in both lists. It stores the set for the session and sends it in
@@ -170,8 +172,9 @@ offset size field
 - An old phone (one-byte `HELLO`) gets a 7-byte `HELLO_ACK` with no capability
   block. An old host (7-byte `HELLO_ACK`) leaves the phone with no
   capabilities. Both cases keep the v1 behaviour.
-- This version advertises the feedback, reject reason, audio, FEC and capture
-  size flags, H.264 and H.265 (HEVC). The file transfer flag is reserved.
+- This version advertises the feedback, reject reason, audio, FEC, capture
+  size and codec switch flags, H.264 and H.265 (HEVC). The file transfer flag
+  is reserved.
 - FEC (`0x10`, #135): when the phone sends this flag, the host adds two
   datagrams to each video frame with more than one fragment: the last
   fragment again (new seq, so it is not a replay) and one `VIDEO_FEC` parity
@@ -199,6 +202,24 @@ version, `5` another phone is already connected (host `--single-client`,
 A plaintext reason can be forged by an on-path attacker, so the phone uses it
 only to choose the message it shows and to stop retrying; it never trusts it
 for access.
+
+### Codec switch (PR 4)
+
+A phone with a weak or broken HEVC decoder can ask the host for H.264 during a
+session. Both sides must set `0x20` in the capability block.
+
+- The phone sends `CODEC_REQ` with one codec id byte (`1` H.264, `2` H.265).
+- The host stops the encoder, switches with `_switch_codec`, sets the keyframe
+  flag and sends `CODEC_STATE` with the new codec id. Status: `0` ok, `1` the
+  session has no `0x20` flag, `2` bad codec id or the encoder did not open.
+- On status `0` the phone rebuilds its decoder and sends `KEYFRAME_REQ` if the
+  codec changed. It sends `CODEC_REQ(H264)` at most once per session.
+- Phone triggers: decoder create fails, a MediaCodec error, or no decoded HEVC
+  frame 3 s after the first HEVC keyframe.
+- After a switch to H.264, the phone lists H.264 only in the next `HELLO` to
+  the same laptop.
+- An old host ignores `0x2E` and never sets `0x20`; the phone then keeps its own
+  decoder. An old phone never sends `0x2E`, so the host stays on its codec.
 
 ### Pairing approval (#58)
 

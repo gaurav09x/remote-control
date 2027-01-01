@@ -56,6 +56,8 @@ T_CLIPBOARD_SET = 0x1D  # phone -> host: UTF-8 clipboard text (max 8192 bytes)
 T_CLIPBOARD_GET = 0x1E  # phone -> host: empty; ask for the laptop clipboard
 T_CLIPBOARD_DATA = 0x1F  # host -> phone: <u8 status> + UTF-8 clipboard text
 T_CLIPBOARD_ACK = 0x2D  # host -> phone: <u8 status> ack for T_CLIPBOARD_SET (#127)
+T_CODEC_REQ = 0x2E  # phone -> host: <u8 codec id> switch the session codec
+T_CODEC_STATE = 0x2F  # host -> phone: <u8 codec id, u8 status>
 T_WAKE = 0x20  # phone -> wake helper: <u64 unix_time_ns><16-byte nonce>
 T_WAKE_ACK = 0x21  # wake helper -> phone: <16-byte nonce><u8 state><u8 reserved>
 
@@ -453,6 +455,13 @@ CAP_CAPTURE_SIZE = 0x40
 CODEC_H264 = 1
 CODEC_HEVC = 2
 
+# Codec switch (PR 4). Only used when both sides set CAP_CODEC_SWITCH.
+CAP_CODEC_SWITCH = 0x20
+# Status byte of T_CODEC_STATE.
+CODEC_SWITCH_OK = 0
+CODEC_SWITCH_NOT_SUPPORTED = 1
+CODEC_SWITCH_FAILED = 2
+
 # HELLO_REJECT reason byte, sent in plaintext after the 20-byte header.
 REJECT_BAD_CODE = 1
 REJECT_BUSY = 2
@@ -460,6 +469,34 @@ REJECT_APPROVAL = 3
 REJECT_OLD_VERSION = 4
 # A session is active and the host was started with --single-client (#128).
 REJECT_IN_USE = 5
+
+
+def pack_codec_req(codec: int) -> bytes:
+    """T_CODEC_REQ payload: one codec id byte."""
+    if codec not in (CODEC_H264, CODEC_HEVC):
+        raise ValueError(f"unknown codec id {codec}")
+    return struct.pack("<B", codec)
+
+
+def unpack_codec_req(payload: bytes) -> int:
+    if len(payload) != 1:
+        raise ProtocolError("bad codec request payload size")
+    codec = payload[0]
+    if codec not in (CODEC_H264, CODEC_HEVC):
+        raise ProtocolError(f"unknown codec id {codec}")
+    return codec
+
+
+def pack_codec_state(codec: int, status: int) -> bytes:
+    """T_CODEC_STATE payload: <u8 codec id, u8 status>."""
+    return struct.pack("<BB", codec, status)
+
+
+def unpack_codec_state(payload: bytes):
+    """Return (codec id, status) from T_CODEC_STATE."""
+    if len(payload) != 2:
+        raise ProtocolError("bad codec state payload size")
+    return payload[0], payload[1]
 
 
 def pack_caps(flags: int, codecs=(CODEC_H264,)) -> bytes:

@@ -77,6 +77,7 @@ from .protocol import (
     AUDIO_STATE_UNAVAILABLE,
     CAP_AUDIO,
     CAP_CAPTURE_SIZE,
+    CAP_CODEC_SWITCH,
     CAP_FEC,
     CAP_FEEDBACK,
     CAP_FILE_TRANSFER,
@@ -88,6 +89,9 @@ from .protocol import (
     CLIPBOARD_STATUS_OK,
     CODEC_H264,
     CODEC_HEVC,
+    CODEC_SWITCH_FAILED,
+    CODEC_SWITCH_NOT_SUPPORTED,
+    CODEC_SWITCH_OK,
     DEFAULT_MTU,
     HEADER_SIZE,
     REJECT_APPROVAL,
@@ -105,6 +109,8 @@ from .protocol import (
     T_CLIPBOARD_DATA,
     T_CLIPBOARD_GET,
     T_CLIPBOARD_SET,
+    T_CODEC_REQ,
+    T_CODEC_STATE,
     T_CURSOR,
     T_FILE_CANCEL,
     T_FILE_CHUNK,
@@ -139,6 +145,7 @@ from .protocol import (
     pack_capture_size_result,
     pack_clipboard_ack,
     pack_clipboard_data,
+    pack_codec_state,
     pack_header,
     pack_hello_ack,
     pack_monitors_result,
@@ -152,6 +159,7 @@ from .protocol import (
     unpack_audio_config,
     unpack_audio_state,
     unpack_capture_size,
+    unpack_codec_req,
     unpack_header,
     unpack_idle,
     unpack_power,
@@ -165,6 +173,7 @@ from .stats import SampleSet
 # share, so an old phone (no capability block) gets the short 7-byte ack.
 HOST_CAPS_FLAGS = (
     CAP_FEEDBACK | CAP_REJECT_REASON | CAP_AUDIO | CAP_FEC | CAP_CAPTURE_SIZE
+    | CAP_CODEC_SWITCH
 )
 # File transfer (#138) stays off until the Android side ships. The host
 # answers these packets only when HostConfig.file_transfer is on and the
@@ -1149,6 +1158,9 @@ class Host:
                     )
                 else:
                     self._pending_capture_size = (width, height)
+        elif t == T_CODEC_REQ:
+            # Phone could not decode the session codec (PR 4): switch it.
+            self._on_codec_req(payload)
         elif t == T_AUDIO_STATE:
             self._on_audio_state(payload)
         elif t == T_AUDIO_CONFIG:
@@ -1167,6 +1179,41 @@ class Host:
                 else:
                     self.files.on_cancel(payload)
         # Unknown types are ignored.
+
+    def _on_codec_req(self, payload: bytes) -> None:
+        """T_CODEC_REQ from the phone: switch the encoder codec and reply.
+
+        Needs CAP_CODEC_SWITCH on both sides. An old phone never sends it and
+        an old host ignores it, so the phone then keeps its own fallback.
+        """
+        current_id = CODEC_H264 if getattr(
+            self.encoder, "video_codec", "h264"
+        ) != "hevc" else CODEC_HEVC
+        if self.session_caps is None or not (self.session_caps[0] & CAP_CODEC_SWITCH):
+            self._send_control(
+                T_CODEC_STATE, pack_codec_state(current_id, CODEC_SWITCH_NOT_SUPPORTED)
+            )
+            return
+        try:
+            codec = unpack_codec_req(payload)
+        except ProtocolError:
+            self._send_control(
+                T_CODEC_STATE, pack_codec_state(current_id, CODEC_SWITCH_FAILED)
+            )
+            return
+        name = CODEC_NAMES.get(codec)
+        if name is None or not self._switch_codec(name):
+            self._send_control(
+                T_CODEC_STATE, pack_codec_state(current_id, CODEC_SWITCH_FAILED)
+            )
+            return
+        with self._state_lock:
+            if self.session_caps is not None:
+                flags, _ = self.session_caps
+                self.session_caps = (flags, (codec,))
+        if self.cfg.verbose:
+            print(f"[host] codec switch to {name} for this phone", flush=True)
+        self._send_control(T_CODEC_STATE, pack_codec_state(codec, CODEC_SWITCH_OK))
 
     def _on_feedback(self, payload: bytes) -> None:
         """T_STATS from the phone: keep the counters and queue its bitrate request."""

@@ -267,6 +267,29 @@ class ProtocolVectorsTest {
     }
 
     @Test
+    fun codecSwitchMatchesPython() {
+        assertEquals(hexString("codec_req_h264"), packCodecReq(CODEC_H264).toHex())
+        assertEquals(hexString("codec_req_hevc"), packCodecReq(CODEC_HEVC).toHex())
+        assertEquals(hexString("codec_state_ok"), packCodecState(CODEC_H264, CODEC_SWITCH_OK).toHex())
+        assertEquals(
+            hexString("codec_state_failed"),
+            packCodecState(CODEC_HEVC, CODEC_SWITCH_FAILED).toHex(),
+        )
+        assertEquals(CODEC_H264, unpackCodecReq(hex("codec_req_h264")))
+        assertEquals(CODEC_HEVC, unpackCodecReq(hex("codec_req_hevc")))
+        assertNull(unpackCodecReq(byteArrayOf(9)))
+        assertNull(unpackCodecReq(ByteArray(0)))
+        assertEquals(
+            CODEC_H264 to CODEC_SWITCH_OK,
+            unpackCodecState(hex("codec_state_ok")),
+        )
+        assertEquals(
+            CODEC_HEVC to CODEC_SWITCH_FAILED,
+            unpackCodecState(hex("codec_state_failed")),
+        )
+    }
+
+    @Test
     fun clipboardTextIsCutOnCharacterBoundary() {
         // Each '\u2713' is 3 UTF-8 bytes. 8191 bytes ends inside a character.
         val long = "a" + "\u2713".repeat(4000)

@@ -432,7 +432,7 @@ order, one PR each. PR 0 is the arrow cursor work already in the tree.
   `SessionActivity.kt`, `UiMotion.kt`, `SessionUiTest.kt`.
 - Real phone check: animation, button zones, small screens.
 
-### PR 4. HEVC auto fallback (wire change, new capability)
+### PR 4. HEVC auto fallback (wire change, new capability) (done)
 - First step: better decoder check. List HEVC only when a hardware HEVC
   decoder exists (API 29+ `isHardwareAccelerated`) and it is not a blocked
   model. Pure helper + JVM test.

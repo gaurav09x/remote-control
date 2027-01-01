@@ -21,14 +21,43 @@ fun decoderOperatingRate(fps: Int): Int =
 /** MediaCodec priority for a live stream: 0 = realtime. */
 const val DECODER_PRIORITY_REALTIME = 0
 
-/** True when this phone has an HEVC decoder. Never throws. */
+/** One decoder entry from MediaCodecList, for the pure HEVC support rule. */
+data class DecoderEntry(val mime: String, val hardware: Boolean)
+
+/**
+ * Models with an HEVC decoder that is slow or broken in practice (PR 4).
+ * They list H.264 only, so the host sends H.264 from the start.
+ */
+val HEVC_BLOCKED_MODELS: Set<String> = setOf(
+    "SM-A505F",
+    "SM-A515F",
+    "SM-A105F",
+    "Redmi 7",
+    "Redmi 7A",
+    "Moto G7 Power",
+)
+
+/**
+ * True when the phone should list HEVC in HELLO (PR 4).
+ * API 29+ needs a hardware HEVC decoder (isHardwareAccelerated). On older
+ * APIs the hardware flag is not available, so any HEVC decoder counts.
+ */
+fun hevcDecoderUsable(api: Int, model: String, entries: List<DecoderEntry>): Boolean {
+    if (model.trim() in HEVC_BLOCKED_MODELS) return false
+    return entries.any { entry ->
+        entry.mime.equals(MIME_VIDEO_HEVC, ignoreCase = true) &&
+            (api < 29 || entry.hardware)
+    }
+}
+
+/** True when this phone has a usable HEVC decoder. Never throws. */
 fun decoderSupportsHevc(): Boolean = try {
     val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
-    list.codecInfos.any { info ->
-        !info.isEncoder && info.supportedTypes.any {
-            it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true)
-        }
+    val entries = list.codecInfos.filter { !it.isEncoder }.flatMap { info ->
+        val hw = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && info.isHardwareAccelerated
+        info.supportedTypes.map { DecoderEntry(it, hw) }
     }
+    hevcDecoderUsable(Build.VERSION.SDK_INT, Build.MODEL ?: "", entries)
 } catch (_: Throwable) {
     false
 }
@@ -135,3 +164,19 @@ class H264Decoder(
         }
     }
 }
+
+// HEVC auto fallback (PR 4) -------------------------------------------------
+
+/** True when the phone may ask the host for another codec (PR 4). */
+fun codecFallbackNeeded(
+    codec: Int,
+    capsFlags: Int,
+    asked: Boolean,
+    failed: Boolean,
+): Boolean = codec == CODEC_HEVC && !asked && failed && (capsFlags and CAP_CODEC_SWITCH) != 0
+
+/** True when HEVC still has no decoded frame this long after the first keyframe. */
+const val HEVC_FALLBACK_NS = 3_000_000_000L
+
+fun hevcStalled(nowNs: Long, firstKeyframeNs: Long, framesRendered: Int): Boolean =
+    framesRendered == 0 && firstKeyframeNs > 0 && nowNs - firstKeyframeNs > HEVC_FALLBACK_NS
