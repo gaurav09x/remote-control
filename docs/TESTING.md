@@ -355,6 +355,41 @@ Note: with the torch on, the scan does not read a QR on a bright laptop screen. 
 |---|---|---|
 | Lock on leave from the app | POCO M2 Pro (Android 12, MIUI 14) on the same Wi-Fi as the test laptop. Debug APK from this branch, `Lock on leave` on. Test host on UDP 47899 with synthetic capture and `lock_on_disconnect=True`. Open `MainActivity`, connect from the saved laptop card, wait for live video, then press Back to leave the session. | **Pass, 2026-12-31.** The app opened a live session and showed the test pattern. Pressing Back left the session and the host received `T_POWER` (`rx type=0x26`). Host log: `client connected ...`, `quality set: 60 fps, 4000 kbps`, `[host] power action 1: status 0`. In this test the call to `LockWorkStation` was replaced by a log line, so the laptop did not lock; status 0 is the same value a real lock returns. The same run found and fixed two blockers: the lock packet was sent on the main thread (`NetworkOnMainThreadException`), and a stale reconnect retry cancelled the live session right after connect. |
 
+## File transfer manual check (issue #138)
+
+Run on a real Android phone with the debug APK. Record the date, phone and what you saw.
+
+Setup: start the host with `--file-transfer` and a live window (or `--no-window` for the phone side only). The laptop saves files in `Downloads/RemoteControl` by default; use `--files-dir <path>` to pick another folder. Put a 10 MB file on the phone.
+
+| Check | How | Result |
+|---|---|---|
+| Sheet opens | Connect the phone and open a live session. Open the session panel, go to the Tools page and tap **Files**. Expect a bottom sheet titled **Files** with one **Send file** row. | |
+| Send starts | Tap **Send file** and pick the 10 MB file in the system picker. Expect a transfer row with the file name, a progress bar, size, percent, speed and time left. Expect **Cancel** on the row while it runs. | |
+| Laptop progress row | Watch the laptop window Session page during the send. Expect a **File from phone** card with the name, a percent chip, a progress bar, a size line (`x of y`) and a **Cancel** button. | |
+| Percent moves | Let the send run. Expect the percent to go up on the phone row and on the laptop card. | |
+| Video stays usable | During the send, tap and drag on the laptop desktop from the phone. Expect the cursor to move and the video to keep playing. | |
+| File saved | After the send ends, check the save folder. Expect the file with the same size and the same SHA-256 as the file on the phone. Expect the laptop card to hide and the phone row to show done. | |
+| Cancel on the laptop | Start a new 10 MB send. Tap **Cancel** on the laptop **File from phone** card while it runs. Expect the send to stop. Expect the phone row to show cancelled, no file in the save folder and no `.part` file left. | |
+| Cancel on the phone | Start a new send. Tap **Cancel** on the phone row. Expect the send to stop. Expect the laptop card to hide and no `.part` file left in the save folder. | |
+| Retry | After a cancel or a failed send, tap **Retry** on the phone row. Expect the same file to send again. | |
+| Host without the flag | Start the host without `--file-transfer`. Connect again and open **Files**, then tap **Send file**. Expect a note: **The laptop does not accept files**. | |
+
+## External devices manual check (issue #263)
+
+Run on a real Android phone with the debug APK. Use a USB keyboard, a mouse and a gamepad (USB or Bluetooth; pair Bluetooth devices before the session). Open a text editor on the laptop to see what arrives. Record the date, phone, devices and what you saw.
+
+| Check | How | Result |
+|---|---|---|
+| Device rows show | Connect the keyboard, mouse and gamepad to the phone. Start a live session and open the panel Input page. Expect a device card with a **Gamepad**, **Keyboard** and **Mouse** row, each with the device name, and a **Microphone** row that shows `None`. | |
+| Missing devices stay out | Disconnect the keyboard. Expect the **Keyboard** row to go while the session stays live. Connect it again. Expect the row to come back. | |
+| Keyboard keys | Put the cursor in the laptop text editor. Type letters, digits and punctuation on the external keyboard. Expect the same text on the laptop. | |
+| Keyboard special keys | Press Enter, Esc, Tab, Bksp, the arrows and F1 on the external keyboard. Expect the laptop to act on each key. | |
+| Shift key | Type one capital letter with Shift. Expect the capital letter on the laptop. | |
+| Text field stays local | Tap the session text field on the phone and type on the external keyboard. Expect the text to go in the phone field only, not on the laptop. | |
+| Mouse move and buttons | Move the external mouse. Expect the laptop cursor to move. Click left, right and middle. Expect the matching click on the laptop. | |
+| Mouse wheel | Turn the mouse wheel in a long page on the laptop. Expect the page to scroll up and down. | |
+| Gamepad keys | Press each gamepad button. Expect: A = Enter, B = Esc, C = Bksp, X = Space, Y = Tab, L1 = Left arrow, R1 = Right arrow, Start = Enter, and the DPAD sends the four arrows. | |
+
 ## How the numbers are measured
 
 
