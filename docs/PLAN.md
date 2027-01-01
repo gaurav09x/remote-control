@@ -107,16 +107,16 @@ Checked against the GitHub issues on 2026-12-31.
 - [x] Phase 1: #255 display page (PR #268)
 - [x] Phase 1: #256 shortcuts grid (PR #269)
 - [x] Phase 1: #257 keyboard sheet (PR #270)
-- [ ] Phase 1: #261 mini window mode (optional) — open
+- [x] Phase 1: #261 mini window mode (optional), PR #301
 - [x] Phase 1: #129 view-only mode (PR #299)
 - [x] Phase 2: #258 auto-lock after session (PRs #273, #274, #275, #281)
 - [x] Phase 2: #259 capture resolution list (PR #278)
 - [x] Phase 2: #260 mute host button (PR #271)
 - [x] Phase 3: audio (#137) — design (PR #276), protocol (PR #287), host (PR #289), Android (PRs #291, #293). Real phone checked: playback, mute, stop at session end. Still open: sync within 100 ms, Bluetooth route, sound heard by ear
 - [ ] Phase 4: file transfer (#138) — design note done (PR #277), pairing approval #58 (#304), protocol behind `CAP_FILE_TRANSFER` (#305), host receiver behind `--file-transfer` (#306), Android Files sheet with send picker and progress (#307), host window progress row with Cancel; real phone check open
-- [ ] Phase 5: input modes (#262) and external devices (#263) — input modes open; external devices (#263) done: Input page device rows, external keyboard and mouse forwarding, gamepad to keys (PR open), real phone check open
+- [ ] Phase 5: input modes (#262) and external devices (#263) — input modes (#262) done: D1 to D7 built; external devices (#263) done: Input page device rows, external keyboard and mouse forwarding, gamepad to keys (PR #318), real phone check open
 
-- [ ] Phase 6: quick launch (#264), saved-card state (#265), relay and PAKE — open
+- [ ] Phase 6: quick launch (#264, skipped), saved-card state (#265, PR #303), relay and PAKE — open
 
 ## Host window visual design
 
