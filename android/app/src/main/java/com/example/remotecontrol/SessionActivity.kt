@@ -134,6 +134,7 @@ class SessionActivity : Activity() {
     private var audioState = AUDIO_STATE_OFF
     private val mainHandler = Handler(Looper.getMainLooper())
     // #263: connected external device names shown in the Input page.
+    private var mouseDownButton = MOUSE_LEFT
     private var extKeyboard: String? = null
     private var extMouse: String? = null
     private var extGamepad: String? = null
@@ -783,6 +784,38 @@ class SessionActivity : Activity() {
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** #263: external mouse clicks go to the laptop, not to the touch handlers. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val d = event.device
+        if (d != null && (d.sources and InputDevice.SOURCE_MOUSE) != 0 &&
+            (d.sources and InputDevice.SOURCE_TOUCHSCREEN) == 0 && connected && !viewOnly
+        ) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val nx = normX(event.x)
+                    val ny = normY(event.y)
+                    session.sendMouseMove(nx, ny)
+                    val btn = when {
+                        event.buttonState and MotionEvent.BUTTON_SECONDARY != 0 -> MOUSE_RIGHT
+                        event.buttonState and MotionEvent.BUTTON_TERTIARY != 0 -> MOUSE_MIDDLE
+                        else -> MOUSE_LEFT
+                    }
+                    mouseDownButton = btn
+                    session.sendMouseButton(btn, true, nx, ny)
+                }
+                MotionEvent.ACTION_MOVE -> session.sendMouseMove(normX(event.x), normY(event.y))
+                MotionEvent.ACTION_UP -> {
+                    val nx = normX(event.x)
+                    val ny = normY(event.y)
+                    session.sendMouseButton(mouseDownButton, false, nx, ny)
+                    mouseDownButton = MOUSE_LEFT
+                }
+            }
+            return true
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     /** #263: external mouse hover and wheel go to the laptop. */
