@@ -2070,7 +2070,8 @@ class SessionActivity : Activity() {
                 padTwoTap = false
                 padTwoTapDone = false
                 gestureMode = MODE_NONE
-                wheelAccum = 0f
+                wheelAccumX = 0f
+                wheelAccumY = 0f
                 revealPending = controls.visibility != View.VISIBLE &&
                     event.y >= surfaceView.height - REVEAL_EDGE_PX
             }
@@ -2087,9 +2088,12 @@ class SessionActivity : Activity() {
                     startDist = pointerDistance(event).coerceAtLeast(1f)
                     startMidX = pointerMidX(event)
                     startMidY = pointerMidY(event)
+                    startAvgX = pointerAvgX(event)
                     startAvgY = pointerAvgY(event)
+                    lastWheelX = startAvgX
                     lastWheelY = startAvgY
-                    wheelAccum = 0f
+                    wheelAccumX = 0f
+                    wheelAccumY = 0f
                     startZoom = zoom
                     startPanX = panX
                     startPanY = panY
