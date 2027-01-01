@@ -1036,7 +1036,6 @@ class SessionActivity : Activity() {
             mainHandler.post {
                 if (destroyed) return@post
                 connected = false
-                cursorVisible = false
                 updatePointer()
                 if (retryable) scheduleReconnect(message) else stopAutoRetry(message)
             }
@@ -1083,6 +1082,8 @@ class SessionActivity : Activity() {
         mainHandler.removeCallbacks(reconnectRunnable)
         reconnectScheduled = false
         connected = false
+        cursorVisible = false
+        updatePointer()
         try {
             session.stop()
         } catch (_: Exception) {
@@ -1792,15 +1793,16 @@ class SessionActivity : Activity() {
 
     /** Place the virtual mouse dot from the last T_CURSOR echo (#262, D3). */
     private fun updatePointer() {
-        if (!::pointerDot.isInitialized) return
         if (!SessionUi.pointerShown(connected, cursorVisible)) {
             pointerDot.visibility = View.GONE
             return
         }
         val size = resources.getDimension(R.dimen.pointer_size)
-        val (x, y) = SessionUi.pointerPosition(
-            cursorX, cursorY, videoLeft(), videoTop(), baseFitW * zoom, baseFitH * zoom, size,
-        )
+        val left = videoLeft().roundToInt().toFloat()
+        val top = videoTop().roundToInt().toFloat()
+        val w = (baseFitW * zoom).roundToInt().coerceAtLeast(1).toFloat()
+        val h = (baseFitH * zoom).roundToInt().coerceAtLeast(1).toFloat()
+        val (x, y) = SessionUi.pointerPosition(cursorX, cursorY, left, top, w, h, size)
         val lp = pointerDot.layoutParams as FrameLayout.LayoutParams
         lp.leftMargin = x.roundToInt()
         lp.topMargin = y.roundToInt()
