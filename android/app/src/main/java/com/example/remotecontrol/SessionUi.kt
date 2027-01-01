@@ -53,6 +53,15 @@ object SessionUi {
     /** Alt+Tab: switch windows on the laptop. */
     fun switchWindowsCombo(): KeyCombo = KeyCombo(KEY_TAB, MOD_ALT)
 
+    /** True when the black bars act as touch area: tablet mode on and input allowed (#262 D6). */
+    fun tabletTouchActive(on: Boolean, viewOnly: Boolean): Boolean = on && inputAllowed(viewOnly)
+
+    /** Normalized laptop coordinate (0..65535) from one screen axis point.
+     *  [origin] and [size] give the video rect in screen pixels. A point in the
+     *  black bar clamps to the nearest laptop edge (#262 D6). */
+    fun screenNorm(pos: Float, origin: Float, size: Float): Int =
+        if (size <= 0f) 0 else (((pos - origin) / size) * 65535f).toInt().coerceIn(0, 65535)
+
     /** True when the rail shows the mouse buttons: switch on and input allowed (#262 D2, #193). */
     fun mouseButtonsShown(switchOn: Boolean, viewOnly: Boolean): Boolean = switchOn && inputAllowed(viewOnly)
 

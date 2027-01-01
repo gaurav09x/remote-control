@@ -279,9 +279,13 @@ Gaps to build, one PR each:
   three-finger vertical drag = wheel at any zoom. Two-finger drag stays =
   pan when zoomed, wheel at 100%. No wire change. Built: a third finger
   starts a vertical wheel at any zoom.
-- D6. Tablet touch mode: on a tablet screen the black bars take touches.
+- D6. [done] Tablet touch mode: on a tablet screen the black bars take touches.
   Map the whole screen to the laptop (no edge clamp inside the bars), and
   keep zoom, pan and scroll gestures inside the bars. No wire change.
+  Built: a `Tablet touch mode` switch in the Input page. While it is on, a
+  touch in the black bars goes to the same touch handler, shifted by the
+  video offset, so a bar touch maps to the nearest laptop edge and pinch,
+  pan and scroll work anywhere on the screen.
 - D7. Dedicated right click: long press works, but a short hold is hard on
   some phones. Add a `Right click` button next to `Middle click` (same
   pattern, uses existing MOUSE_BUTTON). No wire change.
@@ -323,7 +327,6 @@ Already built and tested (real phone, host wheel counter rose):
 Open gaps (all in D above):
 - Touchpad (relative pointer) mode, D1.
 - On-screen mouse buttons, D2.
-- Tablet touch in the black bars, D6.
 - Right-click button, D7.
 - External mouse and keyboard on the phone, E (#263).
 

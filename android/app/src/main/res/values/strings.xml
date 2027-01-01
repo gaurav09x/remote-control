@@ -335,6 +335,8 @@
     <string name="panel_input_hint">Tap to click. Drag to select. Long press for right click.</string>
     <string name="panel_touchpad">Touchpad mode</string>
     <string name="panel_input_touchpad_hint">Move to move the pointer. Tap to click. Two-finger tap for right click. Two-finger drag to scroll.</string>
+    <string name="panel_tablet_touch">Tablet touch mode</string>
+    <string name="panel_input_tablet_hint">Tap the black bars too. The bars map to the laptop edges.</string>
     <string name="panel_show_mouse_buttons">Show mouse buttons</string>
     <string name="mouse_left">Left</string>
     <string name="mouse_right">Right</string>

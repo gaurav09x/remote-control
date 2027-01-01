@@ -213,6 +213,29 @@ class SessionUiTest {
     }
 
     @Test
+    fun tabletTouchActiveOnlyWithInputAllowed() {
+        // #262 D6: the bars map to the laptop only when the switch is on.
+        assertTrue(SessionUi.tabletTouchActive(true, false))
+        assertFalse(SessionUi.tabletTouchActive(false, false))
+        assertFalse(SessionUi.tabletTouchActive(true, true))
+    }
+
+    @Test
+    fun screenNormMapsVideoRectAndClampsBars() {
+        // #262 D6: screen pixels map to the laptop through the video rect.
+        assertEquals(0, SessionUi.screenNorm(100f, 100f, 400f))
+        assertEquals(32767, SessionUi.screenNorm(300f, 100f, 400f))
+        assertEquals(65535, SessionUi.screenNorm(500f, 100f, 400f))
+        // A touch in the black bar clamps to the nearest laptop edge.
+        assertEquals(0, SessionUi.screenNorm(20f, 100f, 400f))
+        assertEquals(65535, SessionUi.screenNorm(800f, 100f, 400f))
+        // A zoomed video rect is wider than the screen: the same maths holds.
+        assertEquals(32767, SessionUi.screenNorm(0f, -400f, 800f))
+        // Zero size sends nothing.
+        assertEquals(0, SessionUi.screenNorm(50f, 0f, 0f))
+    }
+
+    @Test
     fun mouseButtonsShowOnlyWhenSwitchOnAndInputAllowed() {
         // #262 D2: no dead buttons (#193): show only with the switch on.
         assertTrue(SessionUi.mouseButtonsShown(true, false))

@@ -194,6 +194,10 @@ class SessionActivity : Activity() {
     private var startViewTop = 0f
     private var startViewW = 1f
     private var startViewH = 1f
+    // #262 D6: tablet touch mode and the bar offset of the current gesture.
+    private var tabletTouchMode = false
+    private var barOffX = 0f
+    private var barOffY = 0f
     private var stripDownX = 0f
     private var stripDownY = 0f
     private var lastStripTapMs = 0L
@@ -342,6 +346,17 @@ class SessionActivity : Activity() {
         // there reach this listener. A double tap toggles the control bar and
         // the stats box.
         videoContainer.setOnTouchListener { _, event ->
+            // #262 D6: tablet touch mode maps the black bars to the laptop
+            // screen, so a touch there goes to the same touch handler.
+            if (SessionUi.tabletTouchActive(tabletTouchMode, viewOnly)) {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    barOffX = -videoLeft().roundToInt().toFloat()
+                    barOffY = -videoTop().roundToInt().toFloat()
+                }
+                event.offsetLocation(barOffX, barOffY)
+                handleTouch(event)
+                return@setOnTouchListener true
+            }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     stripDownX = event.x
@@ -477,6 +492,12 @@ class SessionActivity : Activity() {
             updateTouchpadLabel()
         }
         updateTouchpadLabel()
+        val tabletSwitch = findViewById<CheckBox>(R.id.tabletTouchSwitch)
+        tabletSwitch.isChecked = tabletTouchMode
+        tabletSwitch.setOnCheckedChangeListener { _, checked ->
+            tabletTouchMode = checked
+            updateTouchpadLabel()
+        }
         findViewById<Button>(R.id.panelViewOnlyButton).setOnClickListener {
             viewOnly = !viewOnly
             session.viewOnly = viewOnly
@@ -639,8 +660,13 @@ class SessionActivity : Activity() {
     }
 
     private fun updateTouchpadLabel() {
-        findViewById<TextView>(R.id.panelInputHint).text =
-            getString(if (touchpadMode) R.string.panel_input_touchpad_hint else R.string.panel_input_hint)
+        findViewById<TextView>(R.id.panelInputHint).text = getString(
+            when {
+                touchpadMode -> R.string.panel_input_touchpad_hint
+                tabletTouchMode -> R.string.panel_input_tablet_hint
+                else -> R.string.panel_input_hint
+            },
+        )
     }
 
     private fun updateViewOnlyLabel() {
@@ -1882,11 +1908,9 @@ class SessionActivity : Activity() {
 
     // -- touch ---------------------------------------------------------------
 
-    private fun normX(x: Float): Int =
-        ((x / surfaceView.width) * 65535f).toInt().coerceIn(0, 65535)
+    private fun normX(x: Float): Int = SessionUi.screenNorm(x, 0f, surfaceView.width.toFloat())
 
-    private fun normY(y: Float): Int =
-        ((y / surfaceView.height) * 65535f).toInt().coerceIn(0, 65535)
+    private fun normY(y: Float): Int = SessionUi.screenNorm(y, 0f, surfaceView.height.toFloat())
 
     private fun pointerDistance(event: MotionEvent): Float {
         val dx = event.getX(0) - event.getX(1)

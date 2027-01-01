@@ -764,6 +764,17 @@
                         android:text="@string/panel_input_hint" />
 
                     <CheckBox
+                        android:id="@+id/tabletTouchSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:minHeight="@dimen/target_min"
+                        android:text="@string/panel_tablet_touch"
+                        android:textColor="@color/rc_text"
+                        android:textSize="@dimen/text_body"
+                        android:contentDescription="@string/panel_tablet_touch" />
+
+                    <CheckBox
                         android:id="@+id/mouseButtonsSwitch"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
