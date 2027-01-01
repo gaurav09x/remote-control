@@ -18,6 +18,7 @@ from remotecontrol.window import (
     quality_name,
     split_address,
     state_payload,
+    transfer_row,
 )
 
 
@@ -177,6 +178,28 @@ def test_state_payload_has_live_values_and_pairing():
         h.stop()
 
 
+def test_state_payload_transfer_row():
+    class FakeFiles:
+        def __init__(self, data):
+            self.data = data
+
+        def progress(self):
+            return self.data
+
+    assert transfer_row(FakeFiles(None)) is None
+    assert transfer_row(None) is None
+    row = transfer_row(FakeFiles({"name": "a.bin", "size": 200, "received": 50}))
+    assert row == {"name": "a.bin", "received": 50, "size": 200, "percent": 25}
+    # Received past the size is clamped; a zero size gives 0%.
+    assert transfer_row(FakeFiles({"name": "b", "size": 10, "received": 50}))["percent"] == 100
+    assert transfer_row(FakeFiles({"name": "c", "size": 0, "received": 5}))["percent"] == 0
+    h = _host()
+    try:
+        assert state_payload(h)["transfer"] is None
+    finally:
+        h.stop()
+
+
 def test_state_payload_when_paused_and_stopped():
     h = _host()
     try:
@@ -202,6 +225,7 @@ def test_page_html_inlines_icons_and_has_no_placeholders():
     for screen in ("status", "pairing", "session", "settings"):
         assert 'data-screen="%s"' % screen in page
         assert 'data-page="%s"' % screen in BODY
+    assert 'id="xferCard"' in page and "cancel_transfer" in page
 
 
 def test_bridge_actions_use_host_and_callbacks():
@@ -233,6 +257,7 @@ def test_bridge_actions_use_host_and_callbacks():
         # No window: the window API calls are safe no-ops.
         assert bridge.show_page("pairing") == {}
         assert bridge.window_hide() == {}
+        assert bridge.cancel_transfer()["message"] == "File transfer cancelled."
     finally:
         h.stop()
 

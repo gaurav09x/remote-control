@@ -100,6 +100,27 @@ def _pending_approval(host) -> Optional[dict]:
         return None
 
 
+def transfer_row(files) -> Optional[dict]:
+    """Host window progress row for an active file receive (#138), or None."""
+    snap = getattr(files, "progress", None)
+    if snap is None:
+        return None
+    data = snap()
+    if not data:
+        return None
+    size = max(0, int(data.get("size") or 0))
+    received = max(0, int(data.get("received") or 0))
+    if size:
+        received = min(received, size)
+    percent = min(100, (received * 100) // size) if size else 0
+    return {
+        "name": str(data.get("name") or ""),
+        "received": received,
+        "size": size,
+        "percent": percent,
+    }
+
+
 def state_payload(host, *, running: bool = True, keep_awake: Optional[bool] = None,
                   start_at_login: Optional[bool] = None, version: str = __version__,
                   now: Optional[float] = None) -> dict:
@@ -176,6 +197,8 @@ def state_payload(host, *, running: bool = True, keep_awake: Optional[bool] = No
         "screen": f"{width}×{height}" if width and height else "",
         # Pairing approval (#58): a new phone waits for the user, or None.
         "approval": _pending_approval(host),
+        # File receive progress (#138): active transfer or None.
+        "transfer": transfer_row(getattr(host, "files", None)),
     }
 
 
@@ -306,6 +329,8 @@ svg { display: block; flex: 0 0 auto; }
 .pairrows { display: flex; flex-direction: column; gap: 7px; }
 
 /* Session (D3) */
+.pbar { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.10); overflow: hidden; margin-top: 8px; }
+.pbarfill { height: 100%; width: 0%; background: var(--accent); border-radius: 999px; transition: width 240ms ease; }
 .vprev { position: relative; height: 240px; background: #000; border-radius: var(--r-card); border: 1px solid var(--line); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .vprev .live { position: absolute; left: 12px; top: 12px; display: inline-flex; align-items: center; gap: 6px; background: rgba(12,14,17,0.8); border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 600; }
 .vprev .blank { color: var(--dim); font-size: 13px; text-align: center; padding: 0 24px; }
@@ -459,6 +484,16 @@ class HostBridge:
         if pid is None:
             return {"message": "No phone is waiting for approval."}
         return {"message": "Phone denied. It cannot connect."}
+
+    def cancel_transfer(self) -> dict:
+        """Cancel the file receive that is active (#138)."""
+        if self._host is None:
+            return {"message": "The host is not ready."}
+        files = getattr(self._host, "files", None)
+        if files is None:
+            return {"message": "No file is arriving."}
+        files.cancel()
+        return {"message": "File transfer cancelled."}
 
     def end_session(self) -> dict:
         if self._on_end_session is not None:

@@ -169,6 +169,16 @@ BODY = """
               </div>
             </div>
             <div class="col">
+              <!-- #138: receive progress row, shown only while a file arrives. -->
+              <div class="dcard hide" id="xferCard">
+                <div class="row between"><div class="dhead">File from phone</div><span class="chip chip-soft" id="xferPct">0%</span></div>
+                <div class="mt8" id="xferName"></div>
+                <div class="pbar"><div class="pbarfill" id="xferBar"></div></div>
+                <div class="dbtnrow mt12">
+                  <div class="cap grow" id="xferSize"></div>
+                  <button type="button" class="dbtn dng" id="xferCancel">Cancel</button>
+                </div>
+              </div>
               <div class="dcard">
                 <div class="dhead">Live stats</div>
                 <div class="mt8">
@@ -254,6 +264,12 @@ SCRIPT = r"""(function () {
   function $(id) { return document.getElementById(id); }
   function set(id, v) { var e = $(id); if (e && e.textContent !== String(v)) e.textContent = String(v); }
   function show(id, on) { var e = $(id); if (e) e.classList.toggle('hide', !on); }
+  function fmtSize(n) {
+    if (n >= 1073741824) return (n / 1073741824).toFixed(1) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+    if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+    return n + ' B';
+  }
   function esc(t) { return String(t).replace(/[&<>]/g, function (c) { return c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'; }); }
   function toast(msg) {
     var t = $('toast'); if (!t) return;
@@ -393,6 +409,14 @@ SCRIPT = r"""(function () {
     set('sFrames', s.frames);
     set('sData', s.sentMb.toFixed(1));
     set('sPath', s.clients ? (s.path || '-') : '-');
+    var tr = s.transfer;
+    show('xferCard', !!tr);
+    if (tr) {
+      set('xferName', tr.name);
+      set('xferPct', tr.percent + '%');
+      var xbar = $('xferBar'); if (xbar) xbar.style.width = tr.percent + '%';
+      set('xferSize', fmtSize(tr.received) + ' of ' + fmtSize(tr.size));
+    }
 
     set('setLogin', 'Managed by scripts/setup_windows.ps1.');
     set('setLoginChip', c.startAtLogin == null ? 'Unknown' : (c.startAtLogin ? 'On' : 'Off'));
@@ -444,6 +468,7 @@ SCRIPT = r"""(function () {
     $('denyPhone').addEventListener('click', function () { call('deny_phone'); });
     $('endSession2').addEventListener('click', function () { call('end_session'); });
     $('pause').addEventListener('click', function () { call('toggle_pause'); });
+    $('xferCancel').addEventListener('click', function () { call('cancel_transfer'); });
     document.addEventListener('keydown', function (ev) { if (ev.key === 'F5') { ev.preventDefault(); poll(); } });
     // SpotlightCard: the card light follows the pointer.
     var mainEl = document.querySelector('.main');

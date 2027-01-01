@@ -1,6 +1,6 @@
 # File transfer design
 
-Status: in progress. Protocol codecs, the host receiver and the Android send sheet are in. The host window progress row and the real phone check are open. Closes #138 when merged.
+Status: in progress. Protocol codecs, the host receiver, the Android send sheet and the host window progress row are in. The real phone check is open. Closes #138 when merged.
 
 ## Goal
 

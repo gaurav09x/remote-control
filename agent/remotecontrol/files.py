@@ -339,6 +339,15 @@ class FileReceiver:
         if t is not None:
             self._work.put(("cancel", t.xid, None))
 
+    def progress(self) -> Optional[dict]:
+        """Snapshot for the host window progress row (#138), or None."""
+        with self._lock:
+            t = self.active
+            if t is None:
+                return None
+            received = min(t.size, t.offset + t.pending)
+            return {"name": t.name, "size": t.size, "received": received}
+
     def drain(self) -> list:
         """Packets from the worker for the network thread to send."""
         with self._lock:

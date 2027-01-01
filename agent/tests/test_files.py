@@ -262,6 +262,26 @@ def test_drop_active_keeps_part_file(tmp_path):
         rx.stop()
 
 
+def test_progress_reports_active_receive(tmp_path):
+    sent: list = []
+    rx = make_rx(tmp_path, sent)
+    try:
+        assert rx.progress() is None
+        xid = send_offer(rx, sent, "show.bin", len(DATA), CRC)
+        wait_packet(rx, sent, T_FILE_ACCEPT)
+        rx.on_chunk(pack_file_chunk(xid, 0, DATA[:FILE_CHUNK_SIZE]))
+        wait_packet(rx, sent, T_FILE_CHUNK_ACK)
+        p = rx.progress()
+        assert p["name"] == "show.bin"
+        assert p["size"] == len(DATA)
+        assert p["received"] == FILE_CHUNK_SIZE
+        send_all(rx, sent, xid, DATA)
+        wait_packet(rx, sent, T_FILE_RESULT)
+        assert rx.progress() is None
+    finally:
+        rx.stop()
+
+
 def test_host_file_transfer_off_by_default():
     from remotecontrol.host import HOST_CAPS_FLAGS, HOST_CAPS_FLAGS_FILES
     from remotecontrol.protocol import CAP_FILE_TRANSFER
