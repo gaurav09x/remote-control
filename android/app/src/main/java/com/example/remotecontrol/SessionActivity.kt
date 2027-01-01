@@ -123,6 +123,7 @@ class SessionActivity : Activity() {
     private var padX = 32768
     private var padY = 32768
     private var padTwoTap = false
+    private var padTwoTapDone = false
     // #137: sound switch state and last host AUDIO_STATE byte.
     private var audioWanted = false
     private var audioState = AUDIO_STATE_OFF
@@ -457,7 +458,16 @@ class SessionActivity : Activity() {
         val touchpadSwitch = findViewById<CheckBox>(R.id.touchpadSwitch)
         touchpadSwitch.isChecked = touchpadMode
         touchpadSwitch.setOnCheckedChangeListener { _, checked ->
+            if (touchpadMode && !checked && dragging) {
+                session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
+            }
             touchpadMode = checked
+            dragging = false
+            multiTouch = false
+            padTwoTap = false
+            padTwoTapDone = false
+            revealPending = false
+            gestureMode = MODE_NONE
             updateTouchpadLabel()
         }
         updateTouchpadLabel()
@@ -617,9 +627,6 @@ class SessionActivity : Activity() {
     private fun updateTouchpadLabel() {
         findViewById<TextView>(R.id.panelInputHint).text =
             getString(if (touchpadMode) R.string.panel_input_touchpad_hint else R.string.panel_input_hint)
-        findViewById<TextView>(R.id.panelInputMode).text = getString(
-            if (touchpadMode) R.string.panel_input_mode_touchpad else R.string.panel_input_mode
-        )
     }
 
     private fun updateViewOnlyLabel() {
@@ -1851,6 +1858,12 @@ class SessionActivity : Activity() {
             }
             return
         }
+        // #262 D1: touchpad mode sends relative mouse moves and handles the
+        // edge reveal itself, so it runs before the direct touch reveal.
+        if (touchpadMode) {
+            handleTouchpad(event)
+            return
+        }
         // A gesture that started in the bottom edge strip while the controls
         // are hidden: swipe up shows the controls, a plain tap still clicks.
         if (revealPending) {
@@ -1877,11 +1890,6 @@ class SessionActivity : Activity() {
                 }
                 MotionEvent.ACTION_CANCEL -> revealPending = false
             }
-            return
-        }
-        // #262 D1: touchpad mode sends relative mouse moves.
-        if (touchpadMode) {
-            handleTouchpad(event)
             return
         }
         when (event.actionMasked) {
@@ -2008,6 +2016,7 @@ class SessionActivity : Activity() {
                 dragging = false
                 multiTouch = false
                 padTwoTap = false
+                padTwoTapDone = false
                 gestureMode = MODE_NONE
                 wheelAccum = 0f
                 revealPending = controls.visibility != View.VISIBLE &&
@@ -2018,6 +2027,9 @@ class SessionActivity : Activity() {
                     session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
                     dragging = false
                 }
+                revealPending = false
+                // A third finger is no longer a two-finger tap.
+                if (event.pointerCount > 2) padTwoTap = false
                 multiTouch = true
                 if (event.pointerCount >= 2) {
                     startDist = pointerDistance(event).coerceAtLeast(1f)
@@ -2070,10 +2082,9 @@ class SessionActivity : Activity() {
                 }
             }
             MotionEvent.ACTION_POINTER_UP -> {
+                // Wait for the last finger up before a right click.
                 if (padTwoTap && gestureMode == MODE_UNDECIDED && !dragging) {
-                    // Two-finger tap: right click at the pointer.
-                    session.sendMouseButton(MOUSE_RIGHT, true, padX, padY)
-                    session.sendMouseButton(MOUSE_RIGHT, false, padX, padY)
+                    padTwoTapDone = true
                 }
                 padTwoTap = false
                 gestureMode = MODE_NONE
@@ -2085,6 +2096,10 @@ class SessionActivity : Activity() {
                         session.sendMouseButton(MOUSE_LEFT, true, padX, padY)
                         session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
                     }
+                } else if (multiTouch && padTwoTapDone && !dragging) {
+                    // Two-finger tap, last finger up: right click at the pointer.
+                    session.sendMouseButton(MOUSE_RIGHT, true, padX, padY)
+                    session.sendMouseButton(MOUSE_RIGHT, false, padX, padY)
                 } else if (!multiTouch && dragging) {
                     session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
                 } else if (!multiTouch && !dragging) {
@@ -2094,6 +2109,7 @@ class SessionActivity : Activity() {
                 dragging = false
                 multiTouch = false
                 padTwoTap = false
+                padTwoTapDone = false
                 gestureMode = MODE_NONE
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -2103,6 +2119,7 @@ class SessionActivity : Activity() {
                 dragging = false
                 multiTouch = false
                 padTwoTap = false
+                padTwoTapDone = false
                 gestureMode = MODE_NONE
             }
         }

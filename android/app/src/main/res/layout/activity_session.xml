@@ -686,7 +686,6 @@
                     android:visibility="gone">
 
                     <TextView
-                        android:id="@+id/panelInputMode"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/panel_input_mode"

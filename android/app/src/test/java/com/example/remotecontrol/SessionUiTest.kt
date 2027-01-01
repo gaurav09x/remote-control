@@ -139,6 +139,30 @@ class SessionUiTest {
     }
 
     @Test
+    fun touchpadMovesAreRelativeAndClamped() {
+        // #262 D1: a finger move adds a scaled relative move, no absolute jump.
+        val (x1, y1) = SessionUi.touchpadMove(32768, 32768, 100f, 0f, 1000f, 1000f, 1f)
+        assertEquals(32768 + 6553, x1)
+        assertEquals(32768, y1)
+        // The default gain scales the same move up.
+        val (x2, _) = SessionUi.touchpadMove(32768, 32768, 100f, 0f, 1000f, 1000f)
+        assertTrue(x2 > x1)
+        // The pointer stays on the screen at the edges.
+        assertEquals(0 to 0, SessionUi.touchpadMove(10, 10, -10000f, -10000f, 1000f, 1000f))
+        assertEquals(65535 to 65535, SessionUi.touchpadMove(65530, 65530, 10000f, 10000f, 1000f, 1000f))
+        // A zero size sends nothing.
+        assertEquals(100 to 200, SessionUi.touchpadMove(100, 200, 50f, 50f, 0f, 0f))
+    }
+
+    @Test
+    fun wheelStepFiresAtOneNotch() {
+        assertEquals(0, SessionUi.wheelStep(23f))
+        assertEquals(1, SessionUi.wheelStep(24f))
+        assertEquals(-1, SessionUi.wheelStep(-24f))
+        assertEquals(0, SessionUi.wheelStep(-10f))
+    }
+
+    @Test
     fun miniWindowRulesOnLeaveAndBlocked() {
         // #261: a live session moves to the small window only when the phone allows it.
         assertTrue(SessionUi.enterPipOnLeave(true, true, true))
