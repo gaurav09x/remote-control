@@ -186,6 +186,7 @@ def cmd_host(args) -> int:
         pairing_path=str(pairing_path) if pairing_path else None,
         stop_on_close=bool(args.code),
         lock_on_disconnect=bool(getattr(args, "lock_on_disconnect", False)),
+        single_client=bool(getattr(args, "single_client", False)),
         idle_timeout=0.0 if args.code else 8.0,
         lan_beacon=bool(getattr(args, "lan_beacon", True)),
         helper_port=0 if args.no_helper else args.helper_port,
@@ -574,6 +575,7 @@ def build_parser() -> argparse.ArgumentParser:
     h.add_argument("--duration", type=float, default=0.0, help="seconds; 0 = run until stopped")
     h.add_argument("--no-update-check", action="store_true", help="do not ask GitHub for a newer release")
     h.add_argument("--lock-on-disconnect", action="store_true", help="lock the laptop screen when the phone closes the session (#258)")
+    h.add_argument("--single-client", action="store_true", help="refuse a second phone while a session is active (#128)")
     h.add_argument("--file-transfer", action="store_true", help="accept files from the phone into the save folder (#138, off by default)")
     h.add_argument("--files-dir", default="", help="folder for received files (with --file-transfer; default: Downloads/RemoteControl)")
     h.set_defaults(func=cmd_host)

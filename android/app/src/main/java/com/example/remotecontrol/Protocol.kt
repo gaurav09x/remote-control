@@ -138,6 +138,7 @@ const val REJECT_BAD_CODE = 1
 const val REJECT_BUSY = 2
 const val REJECT_APPROVAL = 3
 const val REJECT_OLD_VERSION = 4
+const val REJECT_IN_USE = 5
 
 data class Caps(val flags: Int, val codecs: List<Int>)
 
@@ -221,7 +222,7 @@ fun unpackHelloAck(payload: ByteArray): HelloAck {
 
 /** HELLO_REJECT reason byte, sent after the 20-byte plaintext header. */
 fun packRejectReason(reason: Int): ByteArray {
-    if (reason !in REJECT_BAD_CODE..REJECT_OLD_VERSION) {
+    if (reason !in REJECT_BAD_CODE..REJECT_IN_USE) {
         throw ProtocolException("unknown reject reason $reason")
     }
     return byteArrayOf(reason.toByte())

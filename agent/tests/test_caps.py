@@ -18,6 +18,7 @@ from remotecontrol.protocol import (
     HEADER_SIZE,
     PROTO_VERSION,
     REJECT_BAD_CODE,
+    REJECT_IN_USE,
     T_HELLO,
     T_HELLO_ACK,
     T_HELLO_REJECT,
@@ -177,4 +178,55 @@ def test_python_client_stops_at_once_on_reject():
     finally:
         if c is not None:
             c.close()
+        h.stop()
+
+
+def test_single_client_refuses_second_phone_and_keeps_session():
+    from remotecontrol.__main__ import build_parser
+
+    args = build_parser().parse_args(["host", "--single-client"])
+    assert args.single_client is True
+    assert build_parser().parse_args(["host"]).single_client is False
+    h = Host(HostConfig(
+        port=0, width=640, height=360, fps=30, bitrate=1_000_000,
+        capture="synthetic", injector="recording", verbose=False,
+        encoder="libx264", single_client=True,
+    ))
+    c1 = c2 = None
+    try:
+        h.start()
+        c1 = PhoneClient("127.0.0.1", h.address[1], h.code, h.host_id.hex())
+        assert c1.connect(3.0)
+        c2 = PhoneClient("127.0.0.1", h.address[1], h.code, h.host_id.hex())
+        assert c2.connect(3.0) is False
+        assert c2.rejected is True
+        assert c2.reject_reason == REJECT_IN_USE
+        assert c2.connected is False
+        # The first session keeps running.
+        assert h.session == c1.session
+        assert h.client_addr is not None
+    finally:
+        if c2 is not None:
+            c2.close()
+        if c1 is not None:
+            c1.close()
+        h.stop()
+
+
+def test_default_host_replaces_session_with_second_phone():
+    h = _host()
+    c1 = c2 = None
+    try:
+        h.start()
+        c1 = PhoneClient("127.0.0.1", h.address[1], h.code, h.host_id.hex())
+        assert c1.connect(3.0)
+        c2 = PhoneClient("127.0.0.1", h.address[1], h.code, h.host_id.hex())
+        assert c2.connect(3.0)
+        # Default behaviour stays: the new HELLO replaces the active session.
+        assert h.session == c2.session
+    finally:
+        if c2 is not None:
+            c2.close()
+        if c1 is not None:
+            c1.close()
         h.stop()

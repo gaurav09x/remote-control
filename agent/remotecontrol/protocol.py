@@ -458,6 +458,8 @@ REJECT_BAD_CODE = 1
 REJECT_BUSY = 2
 REJECT_APPROVAL = 3
 REJECT_OLD_VERSION = 4
+# A session is active and the host was started with --single-client (#128).
+REJECT_IN_USE = 5
 
 
 def pack_caps(flags: int, codecs=(CODEC_H264,)) -> bytes:
@@ -553,7 +555,9 @@ def unpack_hello_ack(payload: bytes):
 
 def pack_reject_reason(reason: int) -> bytes:
     """HELLO_REJECT payload: one reason byte, after the plaintext header."""
-    if reason not in (REJECT_BAD_CODE, REJECT_BUSY, REJECT_APPROVAL, REJECT_OLD_VERSION):
+    if reason not in (
+        REJECT_BAD_CODE, REJECT_BUSY, REJECT_APPROVAL, REJECT_OLD_VERSION, REJECT_IN_USE
+    ):
         raise ValueError(f"unknown reject reason {reason}")
     return bytes([reason])
 
