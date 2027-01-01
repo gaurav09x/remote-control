@@ -323,6 +323,82 @@ class ProtocolVectorsTest {
     }
 
     @Test
+    fun fileTransferVectorsMatchPython() {
+        val offer = hex("file_offer")
+        val parsed = unpackFileOffer(offer)
+        assertEquals(FileOffer(0x01020304, "report \u2713.txt", 0x11223344L, 0xDEADBEEF.toInt()), parsed)
+        assertEquals(
+            hexString("file_offer"),
+            packFileOffer(0x01020304, "report \u2713.txt", 0x11223344L, 0xDEADBEEF.toInt()).toHex(),
+        )
+        assertEquals(hexString("file_accept_ok"), packFileAccept(0x01020304, FILE_ACCEPT_OK).toHex())
+        assertEquals(0x01020304 to FILE_ACCEPT_OK, unpackFileAccept(hex("file_accept_ok")))
+        assertEquals(
+            hexString("file_accept_bad_path"),
+            packFileAccept(0x01020304, FILE_ACCEPT_BAD_PATH).toHex(),
+        )
+        assertEquals(
+            0x01020304 to FILE_ACCEPT_BAD_PATH,
+            unpackFileAccept(hex("file_accept_bad_path")),
+        )
+        val chunk = byteArrayOf(0x41, 0x42, 0x00, 0xFF.toByte())
+        assertEquals(hexString("file_chunk"), packFileChunk(0x01020304, 0x400, chunk).toHex())
+        assertEquals(
+            Triple(0x01020304, 0x400, chunk.toList()),
+            unpackFileChunk(hex("file_chunk")).let { Triple(it.first, it.second, it.third.toList()) },
+        )
+        assertEquals(
+            hexString("file_chunk_ack"),
+            packFileChunkAck(0x01020304, 0x800).toHex(),
+        )
+        assertEquals(0x01020304 to 0x800, unpackFileChunkAck(hex("file_chunk_ack")))
+        assertEquals(hexString("file_done"), packFileDone(0x01020304).toHex())
+        assertEquals(0x01020304, unpackFileDone(hex("file_done")))
+        assertEquals(0x01020304, unpackFileCancel(hex("file_cancel")))
+        assertEquals(hexString("file_result_ok"), packFileResult(0x01020304, FILE_RESULT_OK).toHex())
+        assertEquals(0x01020304 to FILE_RESULT_OK, unpackFileResult(hex("file_result_ok")))
+        assertEquals(
+            hexString("file_result_checksum"),
+            packFileResult(0x01020304, FILE_RESULT_CHECKSUM).toHex(),
+        )
+        assertEquals(
+            0x01020304 to FILE_RESULT_CHECKSUM,
+            unpackFileResult(hex("file_result_checksum")),
+        )
+    }
+
+    @Test
+    fun fileTransferRejectsBadPayloads() {
+        val badOffer = packFileOffer(7, "a.txt", 1L, 0)
+        for (raw in listOf(badOffer.copyOf(badOffer.size - 1), badOffer + byteArrayOf(0))) {
+            try {
+                unpackFileOffer(raw)
+                throw AssertionError("bad file offer accepted")
+            } catch (e: ProtocolException) {
+                // expected
+            }
+        }
+        try {
+            packFileOffer(7, "../evil.txt", 1L, 0)
+            throw AssertionError("bad file name accepted")
+        } catch (e: IllegalArgumentException) {
+            // expected
+        }
+        try {
+            packFileChunk(7, 0, ByteArray(FILE_CHUNK_SIZE + 1))
+            throw AssertionError("oversize chunk accepted")
+        } catch (e: IllegalArgumentException) {
+            // expected
+        }
+        try {
+            unpackFileAccept(byteArrayOf(1, 0, 0, 0, 9))
+            throw AssertionError("bad accept status accepted")
+        } catch (e: ProtocolException) {
+            // expected
+        }
+    }
+
+    @Test
     fun headerRoundtrip() {
         val p = Packet(T_INPUT, 3, session, 99, 5, 1, 4)
         val packed = packHeader(p)

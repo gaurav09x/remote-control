@@ -189,6 +189,167 @@ def unpack_capture_size_result(payload: bytes):
     return struct.unpack(CAPTURE_SIZE_RESULT_FMT, payload)
 
 
+# File transfer (#138). Only used when both sides set CAP_FILE_TRANSFER.
+# See docs/FILE_TRANSFER_DESIGN.md for the packet layout.
+T_FILE_OFFER = 0x30
+T_FILE_ACCEPT = 0x31
+T_FILE_CHUNK = 0x32
+T_FILE_CHUNK_ACK = 0x33
+T_FILE_DONE = 0x34
+T_FILE_RESULT = 0x35
+T_FILE_CANCEL = 0x36
+
+FILE_OFFER_FMT = "<IHQI"  # xid, name_len, size, crc32
+FILE_OFFER_SIZE = struct.calcsize(FILE_OFFER_FMT)
+FILE_ACCEPT_FMT = "<IB"  # xid, status
+FILE_CHUNK_HEAD_FMT = "<IIH"  # xid, offset, len
+FILE_CHUNK_HEAD_SIZE = struct.calcsize(FILE_CHUNK_HEAD_FMT)
+FILE_CHUNK_ACK_FMT = "<II"  # xid, next_offset
+FILE_ID_FMT = "<I"  # xid
+FILE_RESULT_FMT = "<IB"  # xid, status
+
+FILE_CHUNK_SIZE = 1024  # max file bytes per FILE_CHUNK
+FILE_NAME_MAX = 255  # max name bytes
+FILE_MAX_SIZE = 2 * 1024 * 1024 * 1024  # 2 GiB
+
+FILE_ACCEPT_OK = 0
+FILE_ACCEPT_REFUSED = 1
+FILE_ACCEPT_NO_SPACE = 2
+FILE_ACCEPT_BAD_PATH = 3
+
+FILE_RESULT_OK = 0
+FILE_RESULT_CHECKSUM = 1
+FILE_RESULT_CANCELLED = 2
+FILE_RESULT_FAILED = 3
+
+ACCEPT_STATUSES = (
+    FILE_ACCEPT_OK,
+    FILE_ACCEPT_REFUSED,
+    FILE_ACCEPT_NO_SPACE,
+    FILE_ACCEPT_BAD_PATH,
+)
+RESULT_STATUSES = (
+    FILE_RESULT_OK,
+    FILE_RESULT_CHECKSUM,
+    FILE_RESULT_CANCELLED,
+    FILE_RESULT_FAILED,
+)
+
+
+def pack_file_offer(xid: int, name: str, size: int, crc32: int) -> bytes:
+    """T_FILE_OFFER payload: <u32 xid, u16 name_len, u64 size, u32 crc32, utf8 name>."""
+    raw = name.encode("utf-8")
+    if not raw or len(raw) > FILE_NAME_MAX:
+        raise ValueError("file name length out of range")
+    if "/" in name or "\\" in name or name in (".", "..") or "\x00" in name:
+        raise ValueError("file name must be a base name")
+    if size < 0 or size > FILE_MAX_SIZE:
+        raise ValueError("file size out of range")
+    return struct.pack(FILE_OFFER_FMT, xid, len(raw), size, crc32 & 0xFFFFFFFF) + raw
+
+
+def unpack_file_offer(payload: bytes):
+    """Return (xid, name, size, crc32) from T_FILE_OFFER."""
+    if len(payload) < FILE_OFFER_SIZE:
+        raise ProtocolError("bad file offer payload size")
+    xid, name_len, size, crc32 = struct.unpack_from(FILE_OFFER_FMT, payload, 0)
+    if name_len == 0 or name_len > FILE_NAME_MAX:
+        raise ProtocolError("bad file name length")
+    if len(payload) != FILE_OFFER_SIZE + name_len:
+        raise ProtocolError("bad file offer payload size")
+    if size > FILE_MAX_SIZE:
+        raise ProtocolError("file size out of range")
+    try:
+        name = payload[FILE_OFFER_SIZE:].decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ProtocolError("file name is not utf-8") from exc
+    if "/" in name or "\\" in name or name in (".", "..") or "\x00" in name:
+        raise ProtocolError("bad file name")
+    return xid, name, size, crc32
+
+
+def pack_file_accept(xid: int, status: int) -> bytes:
+    """T_FILE_ACCEPT payload: <u32 xid, u8 status>."""
+    if status not in ACCEPT_STATUSES:
+        raise ValueError(f"unknown file accept status {status}")
+    return struct.pack(FILE_ACCEPT_FMT, xid, status)
+
+
+def unpack_file_accept(payload: bytes):
+    """Return (xid, status) from T_FILE_ACCEPT."""
+    if len(payload) != struct.calcsize(FILE_ACCEPT_FMT):
+        raise ProtocolError("bad file accept payload size")
+    xid, status = struct.unpack(FILE_ACCEPT_FMT, payload)
+    if status not in ACCEPT_STATUSES:
+        raise ProtocolError(f"unknown file accept status {status}")
+    return xid, status
+
+
+def pack_file_chunk(xid: int, offset: int, data: bytes) -> bytes:
+    """T_FILE_CHUNK payload: <u32 xid, u32 offset, u16 len, bytes data>."""
+    if len(data) == 0 or len(data) > FILE_CHUNK_SIZE:
+        raise ValueError("file chunk length out of range")
+    return struct.pack(FILE_CHUNK_HEAD_FMT, xid, offset, len(data)) + data
+
+
+def unpack_file_chunk(payload: bytes):
+    """Return (xid, offset, data) from T_FILE_CHUNK."""
+    if len(payload) < FILE_CHUNK_HEAD_SIZE:
+        raise ProtocolError("bad file chunk payload size")
+    xid, offset, length = struct.unpack_from(FILE_CHUNK_HEAD_FMT, payload, 0)
+    if length == 0 or length > FILE_CHUNK_SIZE:
+        raise ProtocolError("bad file chunk length")
+    if len(payload) != FILE_CHUNK_HEAD_SIZE + length:
+        raise ProtocolError("bad file chunk payload size")
+    return xid, offset, payload[FILE_CHUNK_HEAD_SIZE:]
+
+
+def pack_file_chunk_ack(xid: int, next_offset: int) -> bytes:
+    """T_FILE_CHUNK_ACK payload: <u32 xid, u32 next_offset>."""
+    return struct.pack(FILE_CHUNK_ACK_FMT, xid, next_offset)
+
+
+def unpack_file_chunk_ack(payload: bytes):
+    """Return (xid, next_offset) from T_FILE_CHUNK_ACK."""
+    if len(payload) != struct.calcsize(FILE_CHUNK_ACK_FMT):
+        raise ProtocolError("bad file chunk ack payload size")
+    return struct.unpack(FILE_CHUNK_ACK_FMT, payload)
+
+
+def pack_file_done(xid: int) -> bytes:
+    """T_FILE_DONE payload: <u32 xid>."""
+    return struct.pack(FILE_ID_FMT, xid)
+
+
+def unpack_file_done(payload: bytes) -> int:
+    """Return the xid from T_FILE_DONE or T_FILE_CANCEL."""
+    if len(payload) != struct.calcsize(FILE_ID_FMT):
+        raise ProtocolError("bad file id payload size")
+    return struct.unpack(FILE_ID_FMT, payload)[0]
+
+
+def unpack_file_cancel(payload: bytes) -> int:
+    """Return the xid from T_FILE_CANCEL."""
+    return unpack_file_done(payload)
+
+
+def pack_file_result(xid: int, status: int) -> bytes:
+    """T_FILE_RESULT payload: <u32 xid, u8 status>."""
+    if status not in RESULT_STATUSES:
+        raise ValueError(f"unknown file result status {status}")
+    return struct.pack(FILE_RESULT_FMT, xid, status)
+
+
+def unpack_file_result(payload: bytes):
+    """Return (xid, status) from T_FILE_RESULT."""
+    if len(payload) != struct.calcsize(FILE_RESULT_FMT):
+        raise ProtocolError("bad file result payload size")
+    xid, status = struct.unpack(FILE_RESULT_FMT, payload)
+    if status not in RESULT_STATUSES:
+        raise ProtocolError(f"unknown file result status {status}")
+    return xid, status
+
+
 # Audio streaming (#137). All audio packets use the session key and header.
 AUDIO_HEAD_FMT = "<IQBH"  # seq, host_ns, flags, frame_size
 AUDIO_HEAD_SIZE = struct.calcsize(AUDIO_HEAD_FMT)

@@ -87,6 +87,13 @@ const val T_AUDIO_STATE = 0x29
 const val T_AUDIO_CONFIG = 0x2A
 const val T_CAPTURE_SIZE = 0x2B
 const val T_CAPTURE_SIZE_RESULT = 0x2C
+const val T_FILE_OFFER = 0x30
+const val T_FILE_ACCEPT = 0x31
+const val T_FILE_CHUNK = 0x32
+const val T_FILE_CHUNK_ACK = 0x33
+const val T_FILE_DONE = 0x34
+const val T_FILE_RESULT = 0x35
+const val T_FILE_CANCEL = 0x36
 
 const val WAKE_NONCE_SIZE = 16
 const val WAKE_STATE_RUNNING = 0
@@ -823,6 +830,141 @@ fun packCaptureSize(width: Int, height: Int): ByteArray {
 fun unpackCaptureSizeResult(payload: ByteArray): Triple<Int, Int, Int> {
     if (payload.size != 5) throw ProtocolException("bad capture size result payload size")
     return Triple(u16(payload, 0), u16(payload, 2), payload[4].toInt() and 0xFF)
+}
+
+// File transfer (#138) ------------------------------------------------------
+
+const val FILE_CHUNK_SIZE = 1024
+const val FILE_NAME_MAX = 255
+const val FILE_MAX_SIZE = 2L * 1024 * 1024 * 1024L
+
+const val FILE_ACCEPT_OK = 0
+const val FILE_ACCEPT_REFUSED = 1
+const val FILE_ACCEPT_NO_SPACE = 2
+const val FILE_ACCEPT_BAD_PATH = 3
+
+const val FILE_RESULT_OK = 0
+const val FILE_RESULT_CHECKSUM = 1
+const val FILE_RESULT_CANCELLED = 2
+const val FILE_RESULT_FAILED = 3
+
+data class FileOffer(val xid: Int, val name: String, val size: Long, val crc32: Int)
+
+private fun isBaseName(name: String): Boolean =
+    name.isNotEmpty() && '/' !in name && '\\' !in name && name != "." && name != ".." && '\u0000' !in name
+
+/** T_FILE_OFFER payload: <u32 xid, u16 name_len, u64 size, u32 crc32, utf8 name>. */
+fun packFileOffer(xid: Int, name: String, size: Long, crc32: Int): ByteArray {
+    val raw = name.toByteArray(Charsets.UTF_8)
+    require(raw.isNotEmpty() && raw.size <= FILE_NAME_MAX) { "file name length out of range" }
+    require(isBaseName(name)) { "file name must be a base name" }
+    require(size in 0..FILE_MAX_SIZE) { "file size out of range" }
+    val b = ByteArray(18 + raw.size)
+    putU32(b, 0, xid)
+    putU16(b, 4, raw.size)
+    putU64(b, 6, size)
+    putU32(b, 14, crc32)
+    System.arraycopy(raw, 0, b, 18, raw.size)
+    return b
+}
+
+fun unpackFileOffer(payload: ByteArray): FileOffer {
+    if (payload.size < 18) throw ProtocolException("bad file offer payload size")
+    val xid = u32(payload, 0)
+    val nameLen = u16(payload, 4)
+    val size = u64(payload, 6)
+    val crc32 = u32(payload, 14)
+    if (nameLen == 0 || nameLen > FILE_NAME_MAX) throw ProtocolException("bad file name length")
+    if (payload.size != 18 + nameLen) throw ProtocolException("bad file offer payload size")
+    if (size < 0 || size > FILE_MAX_SIZE) throw ProtocolException("file size out of range")
+    val name = String(payload, 18, nameLen, Charsets.UTF_8)
+    if (!isBaseName(name)) throw ProtocolException("bad file name")
+    return FileOffer(xid, name, size, crc32)
+}
+
+/** T_FILE_ACCEPT payload: <u32 xid, u8 status>. */
+fun packFileAccept(xid: Int, status: Int): ByteArray {
+    require(status in FILE_ACCEPT_OK..FILE_ACCEPT_BAD_PATH) { "unknown file accept status" }
+    val b = ByteArray(5)
+    putU32(b, 0, xid)
+    b[4] = status.toByte()
+    return b
+}
+
+fun unpackFileAccept(payload: ByteArray): Pair<Int, Int> {
+    if (payload.size != 5) throw ProtocolException("bad file accept payload size")
+    val status = payload[4].toInt() and 0xFF
+    if (status !in FILE_ACCEPT_OK..FILE_ACCEPT_BAD_PATH) {
+        throw ProtocolException("unknown file accept status $status")
+    }
+    return u32(payload, 0) to status
+}
+
+/** T_FILE_CHUNK payload: <u32 xid, u32 offset, u16 len, bytes data>. */
+fun packFileChunk(xid: Int, offset: Int, data: ByteArray): ByteArray {
+    require(data.isNotEmpty() && data.size <= FILE_CHUNK_SIZE) { "file chunk length out of range" }
+    val b = ByteArray(10 + data.size)
+    putU32(b, 0, xid)
+    putU32(b, 4, offset)
+    putU16(b, 8, data.size)
+    System.arraycopy(data, 0, b, 10, data.size)
+    return b
+}
+
+/** Returns (xid, offset, data). */
+fun unpackFileChunk(payload: ByteArray): Triple<Int, Int, ByteArray> {
+    if (payload.size < 10) throw ProtocolException("bad file chunk payload size")
+    val xid = u32(payload, 0)
+    val offset = u32(payload, 4)
+    val len = u16(payload, 8)
+    if (len == 0 || len > FILE_CHUNK_SIZE) throw ProtocolException("bad file chunk length")
+    if (payload.size != 10 + len) throw ProtocolException("bad file chunk payload size")
+    return Triple(xid, offset, payload.copyOfRange(10, 10 + len))
+}
+
+/** T_FILE_CHUNK_ACK payload: <u32 xid, u32 next_offset>. */
+fun packFileChunkAck(xid: Int, nextOffset: Int): ByteArray {
+    val b = ByteArray(8)
+    putU32(b, 0, xid)
+    putU32(b, 4, nextOffset)
+    return b
+}
+
+fun unpackFileChunkAck(payload: ByteArray): Pair<Int, Int> {
+    if (payload.size != 8) throw ProtocolException("bad file chunk ack payload size")
+    return u32(payload, 0) to u32(payload, 4)
+}
+
+/** T_FILE_DONE / T_FILE_CANCEL payload: <u32 xid>. */
+fun packFileDone(xid: Int): ByteArray {
+    val b = ByteArray(4)
+    putU32(b, 0, xid)
+    return b
+}
+
+fun unpackFileDone(payload: ByteArray): Int {
+    if (payload.size != 4) throw ProtocolException("bad file id payload size")
+    return u32(payload, 0)
+}
+
+fun unpackFileCancel(payload: ByteArray): Int = unpackFileDone(payload)
+
+/** T_FILE_RESULT payload: <u32 xid, u8 status>. */
+fun packFileResult(xid: Int, status: Int): ByteArray {
+    require(status in FILE_RESULT_OK..FILE_RESULT_FAILED) { "unknown file result status" }
+    val b = ByteArray(5)
+    putU32(b, 0, xid)
+    b[4] = status.toByte()
+    return b
+}
+
+fun unpackFileResult(payload: ByteArray): Pair<Int, Int> {
+    if (payload.size != 5) throw ProtocolException("bad file result payload size")
+    val status = payload[4].toInt() and 0xFF
+    if (status !in FILE_RESULT_OK..FILE_RESULT_FAILED) {
+        throw ProtocolException("unknown file result status $status")
+    }
+    return u32(payload, 0) to status
 }
 
 // Wake packets ---------------------------------------------------------------

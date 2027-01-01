@@ -40,6 +40,12 @@ from remotecontrol.protocol import (  # noqa: E402
     pack_audio_state,
     pack_clipboard_ack,
     pack_clipboard_data,
+    pack_file_accept,
+    pack_file_chunk,
+    pack_file_chunk_ack,
+    pack_file_done,
+    pack_file_offer,
+    pack_file_result,
     pack_idle,
     pack_monitors_result,
     pack_power,
@@ -155,6 +161,20 @@ def main() -> int:
         "audio_config_clamped_high": pack_audio_config(999).hex(),
         "clipboard_ack_ok": pack_clipboard_ack(0).hex(),
         "clipboard_ack_error": pack_clipboard_ack(1).hex(),
+        # File transfer (#138): payloads only, no sealing. xid 0x01020304.
+        "file_offer": pack_file_offer(
+            0x01020304, "report \u2713.txt", 0x11223344, 0xDEADBEEF
+        ).hex(),
+        "file_accept_ok": pack_file_accept(0x01020304, 0).hex(),
+        "file_accept_bad_path": pack_file_accept(0x01020304, 3).hex(),
+        "file_chunk": pack_file_chunk(
+            0x01020304, 0x00000400, bytes([0x41, 0x42, 0x00, 0xFF])
+        ).hex(),
+        "file_chunk_ack": pack_file_chunk_ack(0x01020304, 0x00000800).hex(),
+        "file_done": pack_file_done(0x01020304).hex(),
+        "file_result_ok": pack_file_result(0x01020304, 0).hex(),
+        "file_result_checksum": pack_file_result(0x01020304, 1).hex(),
+        "file_cancel": pack_file_done(0x01020304).hex(),
         "video_frame_id": "5",
         "video_data": video_data.hex(),
         "video_fragment_count": str(len(fragments)),

@@ -71,6 +71,13 @@ Receiver replay protection: a 4096-packet sliding window rejects duplicate and o
 | 0x2B | CAPTURE_SIZE | phone -> host | `<u16 width, u16 height>`: 0, 0 = native size |
 | 0x2C | CAPTURE_SIZE_RESULT | host -> phone | `<u16 width, u16 height, u8 status>`: 0 ok, 1 not supported, 2 bad |
 | 0x2D | CLIPBOARD_ACK | host -> phone | `<u8 status>` answer to CLIPBOARD_SET: 0 ok, 1 unavailable or failed |
+| 0x30 | FILE_OFFER | sender -> receiver | `<u32 xid, u16 name_len, u64 size, u32 crc32, utf8 name>` |
+| 0x31 | FILE_ACCEPT | receiver -> sender | `<u32 xid, u8 status>`: 0 ok, 1 refused, 2 no space, 3 bad path |
+| 0x32 | FILE_CHUNK | sender -> receiver | `<u32 xid, u32 offset, u16 len, bytes data>` |
+| 0x33 | FILE_CHUNK_ACK | receiver -> sender | `<u32 xid, u32 next_offset>` |
+| 0x34 | FILE_DONE | sender -> receiver | `<u32 xid>` |
+| 0x35 | FILE_RESULT | receiver -> sender | `<u32 xid, u8 status>`: 0 ok, 1 checksum, 2 cancelled, 3 failed |
+| 0x36 | FILE_CANCEL | both | `<u32 xid>` |
 
 ### Monitors (#64)
 
@@ -211,6 +218,25 @@ the phone sends none, so an old phone keeps the single-code flow.
   (busy).
 - The reason byte is plaintext, so it only selects the message on the phone.
   Access is granted only by the normal handshake and `HELLO_ACK`.
+
+### File transfer (#138)
+
+These packets need `CAP_FILE_TRANSFER` (`0x08`) on both sides in the
+handshake. Both sides keep it off for now, so an old peer never sees them.
+See `docs/FILE_TRANSFER_DESIGN.md` for the full flow.
+
+- `xid` is a random u32 chosen by the sender for one transfer.
+- `FILE_OFFER.name` is a base name in UTF-8, 1 to 255 bytes. It has no
+  `/`, `\`, `..`, `.` or NUL byte. The size is 0 to 2 GiB.
+- `FILE_CHUNK` holds 1 to 1024 bytes. One full chunk fits one 1200-byte
+  datagram with the 20-byte header, the 10-byte chunk head and the 16-byte
+  tag (1050 bytes on the wire).
+- `FILE_CHUNK_ACK.next_offset` is the next byte the receiver needs. It
+  works as a cumulative ack and as the resume point.
+- `FILE_OFFER.crc32` is the IEEE CRC-32 of the whole file. The receiver
+  checks it after `FILE_DONE` and answers `FILE_RESULT`.
+- Bad payloads close the packet and keep the session. The sender times out
+  if no ack arrives.
 
 ### Feedback packet (STATS)
 
@@ -523,6 +549,7 @@ overrides the saved value for that run.
 | Video meta `<QQHHBBxx` | `protocol.py` | `Protocol.kt` |
 | Input events | `inputs.py` | `Protocol.kt` |
 | Capability block `<BIB...>` in HELLO / HELLO_ACK, reject reason byte | `protocol.py` | `Protocol.kt` |
+| File transfer payloads `FILE_OFFER`..`FILE_CANCEL` | `protocol.py` | `Protocol.kt` |
 | Feedback packet `<IIIIII>` in STATS | `protocol.py` | `Protocol.kt` |
 | Idle payload `<u8>` | `protocol.py` | `Protocol.kt` |
 | Private payload `<u8>` | `protocol.py` | `Protocol.kt` |
@@ -530,4 +557,4 @@ overrides the saved value for that run.
 | Clipboard ack `<u8 status>` and one retry (`CLIPBOARD_ACK` 0x2D) | `protocol.py`, `client.py` | `Protocol.kt`, `RemoteSession.kt` |
 | Key codes (X11 keysyms, F1..F24, media keys) | `inputs.py` | `Protocol.kt` |
 
-Verified by `android/app/src/test/java/com/example/remotecontrol/ProtocolVectorsTest.kt` (23 JVM tests) against vectors from `agent/tools/gen_vectors.py`: the Kotlin master key, HKDF session and wake keys, sealed `HELLO` bytes, opened `HELLO_ACK`, reassembled video fragments, all input encoders, the idle payload, the clipboard text and ack payloads and the wake packets (a byte-identical sealed `T_WAKE` / `T_WAKE_ACK` and the opened Python wake packets) match the Python implementation exactly. Rerun `gen_vectors.py` and the Android tests after any protocol change. What remains unverified is Android framework behavior on a device (MediaCodec, sockets, service).
+Verified by `android/app/src/test/java/com/example/remotecontrol/ProtocolVectorsTest.kt` (26 JVM tests) against vectors from `agent/tools/gen_vectors.py`: the Kotlin master key, HKDF session and wake keys, sealed `HELLO` bytes, opened `HELLO_ACK`, reassembled video fragments, all input encoders, the idle payload, the clipboard text and ack payloads, the file transfer payloads (#138) and the wake packets (a byte-identical sealed `T_WAKE` / `T_WAKE_ACK` and the opened Python wake packets) match the Python implementation exactly. Rerun `gen_vectors.py` and the Android tests after any protocol change. What remains unverified is Android framework behavior on a device (MediaCodec, sockets, service).
