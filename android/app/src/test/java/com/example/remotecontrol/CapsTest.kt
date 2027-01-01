@@ -85,5 +85,8 @@ class CapsTest {
         assertNull(parseRejectReason(header))
         val withReason = header + packRejectReason(REJECT_BAD_CODE)
         assertEquals(REJECT_BAD_CODE, parseRejectReason(withReason))
+        // #128: another phone is already connected.
+        val inUse = header + packRejectReason(REJECT_IN_USE)
+        assertEquals(REJECT_IN_USE, parseRejectReason(inUse))
     }
 }

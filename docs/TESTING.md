@@ -123,7 +123,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 | `test_power.py` | 6 | Power action payload round-trip, unsupported-system handling, Windows action failure reporting, phone command reaching the host, host failure status and lock on disconnect (#258) |
 | `test_smoke.py` | 1 | Host CLI streams frames to a loopback client (smoke test) |
 | `test_audio.py` | 11 | Audio streaming (#137): `AUDIO` payload round-trip and bad payloads, `AUDIO_STATE` round-trip and bad state, `AUDIO_CONFIG` bitrate clamp 16..128 kbps and stereo only, `CAP_AUDIO` capability gating, host audio off by default, start sends Opus frames that decode at 48 kHz stereo and stop turns audio off, capture unavailable keeps video running, both sides must list `CAP_AUDIO`, idle pauses audio and input resumes it, raw bitrate is clamped and stereo only |
-| `test_caps.py` | 10 | Capability block in HELLO / HELLO_ACK (new and old forms), negotiation, reject reason byte, host and phone handshake |
+| `test_caps.py` | 12 | Capability block in HELLO / HELLO_ACK (new and old forms), negotiation, reject reason byte, host and phone handshake, `--single-client` refuses a second phone with reason 5 while the default replaces the session (#128) |
 | `test_file_transfer.py` | 13 | File transfer payload codecs (#138): packet type range and capability flag, offer layout and roundtrip, name rules (empty, too long, path, dot names, NUL), bad payloads, size limits (2 GiB), accept statuses, chunk layout and MTU fit, chunk limits, chunk ack, done and cancel, result statuses, and the committed vectors in `docs/protocol_vectors.json` |
 | `test_files.py` | 23 | Host file receiver (#138, C step 3): safe join takes base names only and rejects `..`, slashes, drive letters, NUL and symlinks; offer validation limits; accept and save a file with crc32 ok; bad offer, bad path and no space refused; checksum mismatch sends `FILE_RESULT` checksum and keeps no file; cancel removes the `.part` file; resume from `.part` and restart the crc; duplicate chunk is acked, not written; a second offer waits, then starts; `drop_active` keeps the `.part` file; host caps keep `CAP_FILE_TRANSFER` off by default |
 | `test_feedback.py` | 9 | STATS feedback packet: payload round-trip, short payload, host counters and bitrate request, 6 % change band, clamping and zero request, high queue delay lowers the bitrate once until it is low again, phone sends feedback to a new host and the host applies the bitrate, phone skips feedback when the host has no feedback flag |
@@ -135,7 +135,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 | `test_pacer.py` | 3 | Video pacer: bad inputs and one datagram send at once, a frame is spread within 25 % of the frame period and small gaps use batches with a 1 ms wait, datagrams go out in order with a wait only between batches |
 | `test_window.py` | 15 | Desktop host window: code and host id format, long pairing token fits the minimum width, quality names, QR rows, state payload with the real port, D1 to D5 page HTML, bridge actions (rotate, copy, end session, pause, restart, stop), close-to-tray semantics, tray menu items with and without a window, start-at-login shortcut check, window failure line in host.log |
 
-Total: 377 tests. One test skips on Windows (the non-Windows injector guard).
+Total: 379 tests. One test skips on Windows (the non-Windows injector guard).
 
 
 ### End-to-end tests over real loopback UDP

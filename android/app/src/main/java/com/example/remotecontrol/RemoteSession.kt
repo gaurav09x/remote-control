@@ -695,6 +695,8 @@ class RemoteSession(
                     // retry (it would trip the host's 10-failure lockout).
                     if (rejectReason == REJECT_APPROVAL) {
                         listener.onError("The laptop did not approve this phone. Approve it on the laptop and try again.", false)
+                    } else if (rejectReason == REJECT_IN_USE) {
+                        listener.onError("Another phone is already connected to this laptop. Close that session and try again.", false)
                     } else {
                         listener.onError("Pairing code or host id was rejected. Check them and try again.", false)
                     }

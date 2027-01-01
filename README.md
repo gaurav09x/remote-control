@@ -232,6 +232,7 @@ them):
 | `--helper-port` | saved value (`47822`) | Wake helper port in the LAN beacon for this run. Overrides the saved `helper_port`; a fixed value does not follow later changes. |
 | `--no-helper` | off | Wake helper is off for this run; the beacon shows helper port `0`. The saved value is not changed. |
 | `--no-update-check` | off | Do not ask GitHub Releases for a newer version on start and once a day. |
+| `--single-client` | off | Refuse a new phone while a session is active (#128). The active session keeps running and the second phone gets a clear message. Without the flag a new `HELLO` replaces the active session. |
 | `--qr` | off | Print the pairing QR code at start and after each code rotation. A loopback bind (`127.0.0.1`, the default) becomes `0.0.0.0` so the phone can reach the host. |
 
 The host binds to `127.0.0.1` by default. Always pass `--bind 0.0.0.0` when

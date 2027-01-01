@@ -93,6 +93,7 @@ from .protocol import (
     REJECT_APPROVAL,
     REJECT_BAD_CODE,
     REJECT_BUSY,
+    REJECT_IN_USE,
     STATS_BITRATE_MAX,
     STATS_BITRATE_MIN,
     T_AUDIO,
@@ -300,6 +301,9 @@ class HostConfig:
     stop_on_close: bool = True
     # Lock the laptop screen when the phone closes the session (#258).
     lock_on_disconnect: bool = False
+    # Refuse a new phone while a session is active (#128). Off by default:
+    # a new HELLO replaces the active session, as before.
+    single_client: bool = False
     # Drop a session that sends nothing for this many seconds. The phone
     # pings every 0.5 s, so this only fires when the phone is gone and the
     # close message was lost. 0 disables it.
@@ -764,6 +768,11 @@ class Host:
             return
         self._send_to(client, chan.seal(ptype, payload))
 
+    def _send_hello_reject(self, addr: tuple, session: int, reason: int) -> None:
+        """Plaintext HELLO_REJECT with one reason byte (the phone's key may be wrong)."""
+        reject = Packet(type=T_HELLO_REJECT, session=session, seq=0)
+        self._send_to(addr, pack_header(reject) + pack_reject_reason(reason))
+
     def _handle_hello(self, data: bytes, addr: tuple, pkt: Packet) -> None:
         with self._state_lock:
             same = self.session == pkt.session and self.client_addr == addr
@@ -786,10 +795,23 @@ class Host:
             # Plaintext header + reason byte so the phone can stop retrying a
             # bad code without the host revealing anything about the real code.
             # It is not encrypted because the phone's key is wrong.
-            reject = Packet(type=T_HELLO_REJECT, session=pkt.session, seq=0)
-            self._send_to(addr, pack_header(reject) + pack_reject_reason(REJECT_BAD_CODE))
+            self._send_hello_reject(addr, pkt.session, REJECT_BAD_CODE)
             return
         self._hello_failures.pop(ip, None)
+        if self.cfg.single_client:
+            with self._state_lock:
+                active = self.session is not None
+            if active:
+                # A second phone is refused with a clear reason; the active
+                # session keeps running (#128).
+                if self.cfg.verbose:
+                    print(
+                        "[host] refused a second phone: a session is active "
+                        "(--single-client)",
+                        flush=True,
+                    )
+                self._send_hello_reject(addr, pkt.session, REJECT_IN_USE)
+                return
         if not self._check_phone_approval(hello_plain, pkt.session, addr):
             return
         client_caps = parse_hello(hello_plain)[1]
@@ -897,8 +919,7 @@ class Host:
                 else:
                     # Another phone is already waiting for approval.
                     reason = REJECT_BUSY
-        reject = Packet(type=T_HELLO_REJECT, session=session, seq=0)
-        self._send_to(addr, pack_header(reject) + pack_reject_reason(reason))
+        self._send_hello_reject(addr, session, reason)
         return False
 
     def pending_approval(self) -> Optional[dict]:

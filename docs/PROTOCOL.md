@@ -144,7 +144,7 @@ in this message.
 1. Phone derives `master` from the code and host id, picks a random `session`, builds the two keys, and sends `HELLO` to the host. It repeats once per second (at most 3 per 3 s attempt) until it gets `HELLO_ACK` or `HELLO_REJECT`.
 2. Host sees an unknown session. It tries to open the datagram with the client->host key for that session. If the tag is valid, it stores the phone address, session and both channels, and replies `HELLO_ACK`. If the tag is bad, it counts the failure and replies `HELLO_REJECT` (plaintext header, same session). The packet is not encrypted because the phone's key is wrong; it tells the phone the code or host id is wrong so it stops retrying instead of tripping the 10-failure / 60 s IP block. Without either reply (host down, wrong address, no network) the phone retries with backoff.
 3. A repeated `HELLO` for the current session gets a repeated `HELLO_ACK` (covers a lost ack).
-4. A new `HELLO` with a different session replaces the old session (phone reconnected).
+4. A new `HELLO` with a different session replaces the old session (phone reconnected). With `host --single-client` (#128), the host instead refuses the new phone with `HELLO_REJECT` reason `5` while a session is active, and the active session keeps running.
 
 ### Capabilities and reject reason
 
@@ -194,7 +194,8 @@ offset size field
 
 `HELLO_REJECT` is the plaintext 20-byte header followed by one reason byte:
 `1` bad code, `2` busy, `3` waiting for approval on the laptop, `4` old
-version. An old host sends the header only; the phone then sees no reason.
+version, `5` another phone is already connected (host `--single-client`,
+#128). An old host sends the header only; the phone then sees no reason.
 A plaintext reason can be forged by an on-path attacker, so the phone uses it
 only to choose the message it shows and to stop retrying; it never trusts it
 for access.
