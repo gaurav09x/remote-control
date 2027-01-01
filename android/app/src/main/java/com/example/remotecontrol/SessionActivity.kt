@@ -182,7 +182,7 @@ class SessionActivity : Activity() {
     private var multiTouch = false
     private lateinit var dragMarker: View
     // #262 D3: virtual mouse pointer dot from T_CURSOR echoes.
-    private lateinit var pointerDot: View
+    private lateinit var pointerCursor: View
     private var cursorX = 0
     private var cursorY = 0
     private var cursorVisible = false
@@ -284,7 +284,7 @@ class SessionActivity : Activity() {
         panelSheet = findViewById(R.id.panelSheet)
         panelScrim = findViewById(R.id.panelScrim)
         dragMarker = findViewById(R.id.dragMarker)
-        pointerDot = findViewById(R.id.pointerDot)
+        pointerCursor = findViewById(R.id.pointerCursor)
         sessionTopBar = findViewById(R.id.sessionTopBar)
         sessionPill = findViewById(R.id.sessionPill)
         connectOverlay = findViewById(R.id.connectOverlay)
@@ -673,6 +673,9 @@ class SessionActivity : Activity() {
     }
 
     private fun updateTouchpadLabel() {
+        findViewById<TextView>(R.id.panelInputMode).text = getString(
+            if (touchpadMode) R.string.panel_input_mode_virtual else R.string.panel_input_mode,
+        )
         findViewById<TextView>(R.id.panelInputHint).text = getString(
             when {
                 touchpadMode -> R.string.panel_input_touchpad_hint
@@ -680,6 +683,8 @@ class SessionActivity : Activity() {
                 else -> R.string.panel_input_hint
             },
         )
+        updateMouseButtons()
+        updatePointer()
     }
 
     private fun updateViewOnlyLabel() {
@@ -690,7 +695,8 @@ class SessionActivity : Activity() {
     /** D2 (#193): the mouse buttons show only when the switch is on and input is allowed. */
     private fun updateMouseButtons() {
         val row = findViewById<View>(R.id.railMouseButtons)
-        row.visibility = if (SessionUi.mouseButtonsShown(showMouseButtons, viewOnly)) {
+        val shown = SessionUi.mouseButtonsShown(showMouseButtons, touchpadMode, viewOnly)
+        row.visibility = if (shown) {
             View.VISIBLE
         } else {
             View.GONE
@@ -2030,10 +2036,11 @@ class SessionActivity : Activity() {
         updateVideoLayout()
     }
 
-    /** Place the virtual mouse dot from the last T_CURSOR echo (#262, D3). */
+    /** Place the cursor arrow: at the finger pointer in Virtual mouse mode, else at the last T_CURSOR echo (#262, D3). */
     private fun updatePointer() {
-        if (!SessionUi.pointerShown(connected, cursorVisible)) {
-            pointerDot.visibility = View.GONE
+        val local = touchpadMode
+        if (!SessionUi.pointerShown(connected, local || cursorVisible)) {
+            pointerCursor.visibility = View.GONE
             return
         }
         val size = resources.getDimension(R.dimen.pointer_size)
@@ -2041,12 +2048,14 @@ class SessionActivity : Activity() {
         val top = videoTop().roundToInt().toFloat()
         val w = (baseFitW * zoom).roundToInt().coerceAtLeast(1).toFloat()
         val h = (baseFitH * zoom).roundToInt().coerceAtLeast(1).toFloat()
-        val (x, y) = SessionUi.pointerPosition(cursorX, cursorY, left, top, w, h, size)
-        val lp = pointerDot.layoutParams as FrameLayout.LayoutParams
+        val nx = if (local) padX else cursorX
+        val ny = if (local) padY else cursorY
+        val (x, y) = SessionUi.pointerPosition(nx, ny, left, top, w, h, size)
+        val lp = pointerCursor.layoutParams as FrameLayout.LayoutParams
         lp.leftMargin = x.roundToInt()
         lp.topMargin = y.roundToInt()
-        pointerDot.layoutParams = lp
-        pointerDot.visibility = View.VISIBLE
+        pointerCursor.layoutParams = lp
+        pointerCursor.visibility = View.VISIBLE
     }
 
     private fun zoomAbout(factor: Float, focusX: Float, focusY: Float) {
@@ -2345,6 +2354,7 @@ class SessionActivity : Activity() {
                     padX = nx
                     padY = ny
                     session.sendMouseMove(padX, padY)
+                    updatePointer()
                 }
             }
             MotionEvent.ACTION_POINTER_UP -> {

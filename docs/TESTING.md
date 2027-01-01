@@ -390,6 +390,20 @@ Run on a real Android phone with the debug APK. Use a USB keyboard, a mouse and 
 | Mouse wheel | Turn the mouse wheel in a long page on the laptop. Expect the page to scroll up and down. | |
 | Gamepad keys | Press each gamepad button. Expect: A = Enter, B = Esc, C = Bksp, X = Space, Y = Tab, L1 = Left arrow, R1 = Right arrow, Start = Enter, and the DPAD sends the four arrows. | |
 
+## Arrow cursor manual check (#262, D3)
+
+Run on a real Android phone with the debug APK. Record the date, phone and what you saw.
+
+| Check | How | Result |
+|---|---|---|
+| Arrow shows | Connect the phone and open a live session. Open the panel Input page and turn **Virtual mouse** on. Expect a white arrow with a dark edge on the video. Expect the line above the switch to read `Touch mode: Virtual mouse`. | |
+| Arrow size | Look at the arrow on the video. Expect it to be about 24 dp, about 4 mm on a 160 dpi screen. It must be easy to see and must not cover the laptop cursor target. | |
+| Tip position | Put the arrow on a laptop button. Expect the arrow tip (near the top-left corner of the arrow) to sit on the button, not the arrow middle. | |
+| Local echo | In Virtual mouse mode, move one finger on the video. Expect the arrow to move at once, before the laptop cursor echo arrives. | |
+| Direct touch | Turn **Virtual mouse** off. Move one finger on the video. Expect the arrow to follow the laptop cursor echo. Expect the arrow to hide when the laptop cursor is not visible. | |
+| Edges | Move the pointer to each corner of the video. Expect the arrow to stay inside the video rect. | |
+| Zoom and pan | Zoom in on the video and move the pointer. Expect the arrow to stay on the same laptop pixel. | |
+
 ## How the numbers are measured
 
 

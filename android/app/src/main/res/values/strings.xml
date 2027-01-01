@@ -332,9 +332,10 @@
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
     <string name="panel_input_mode">Touch mode: Direct touch</string>
+    <string name="panel_input_mode_virtual">Touch mode: Virtual mouse</string>
     <string name="panel_input_hint">Tap to click. Drag to select. Long press for right click.</string>
-    <string name="panel_touchpad">Touchpad mode</string>
-    <string name="panel_input_touchpad_hint">Move to move the pointer. Tap to click. Two-finger tap for right click. Two-finger drag to scroll.</string>
+    <string name="panel_touchpad">Virtual mouse</string>
+    <string name="panel_input_touchpad_hint">Move your finger to move the cursor on screen. Tap to click. Two-finger tap for right click. Two-finger drag to scroll.</string>
     <string name="panel_tablet_touch">Tablet touch mode</string>
     <string name="panel_input_tablet_hint">Tap the black bars too. The bars map to the laptop edges.</string>
     <string name="panel_show_mouse_buttons">Show mouse buttons</string>

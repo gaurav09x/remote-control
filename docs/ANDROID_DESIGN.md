@@ -135,10 +135,12 @@ over it and hide with the controls after a few seconds:
 - Stats line (`statsText`): right side under the top bar, monospace, on a dark
   overlay. Touches pass through it.
 
-The virtual mouse pointer (`pointerDot`) is an 18 dp accent dot with a 1 dp
-white edge in the video overlay (#262, D3). It follows the `T_CURSOR` echo
-packets inside the video rect, also when the video is zoomed or panned. It
-hides when the session is not connected or the host says not visible.
+The virtual mouse pointer (`pointerCursor`) is a 24 dp arrow cursor, white
+with a dark edge, in the video overlay (#262, D3). In Virtual mouse mode the
+arrow tip sits at the finger pointer at once. In Direct touch mode it follows
+the `T_CURSOR` echo packets. Both stay inside the video rect, also when the
+video is zoomed or panned. It hides when the session is not connected, or in
+Direct touch mode when the host says not visible.
 
 The bottom panel (`controls`, `bg_panel_bottom`) has two rows:
 
@@ -152,16 +154,16 @@ The bottom panel (`controls`, `bg_panel_bottom`) has two rows:
 
 The right rail (`sideRail`) sits at the end edge and shows with the controls.
 It has `Panel`, `Keys`, `Shortcuts`, `Desktop` (Win+D) and `Windows` (Alt+Tab).
-When `Show mouse buttons` is on in the Input page, a row of `Left`, `Right`
-and `Middle` buttons sits above the rail. It hides when the switch is off or
-the session is view-only (#193).
+When `Show mouse buttons` is on in the Input page, or `Virtual mouse` is on,
+a row of `Left`, `Right` and `Middle` buttons sits above the rail. It hides
+when both are off or the session is view-only (#193).
 
 `Panel` opens the panel sheet (`panelSheet`, `bg_panel_sheet`) over a dim
 layer. Tap the dim layer, `Close` or system back to close it. The sheet has
 four tabs and pages:
 
 - **Display:** `Screens`, quality presets (Low, Medium, High), frame rate choices (20, 30, 60 fps), `Full screen: On/Off` and `Scale` (-, percent, +). A picked preset or frame rate marks the matching buttons with the accent fill.
-- **Input:** the `Touchpad mode` switch, a short gesture hint, the `Show mouse buttons` switch and the device card (#263): a row for each connected Gamepad, Keyboard and Mouse (icon, 14 sp name, state word right with the device name) and a Microphone row with dim `None`. Rows for missing devices stay out.
+- **Input:** the `Virtual mouse` switch (the video's `Cursor Mode`), a short gesture hint, the `Show mouse buttons` switch and the device card (#263): a row for each connected Gamepad, Keyboard and Mouse (icon, 14 sp name, state word right with the device name) and a Microphone row with dim `None`. Rows for missing devices stay out.
 - **Security:** `Priv:on` or `Priv:off`, a short note, `Mute host` (sends the media mute key) and `Lock on leave: On/Off` (asks the laptop to lock when the session ends).
 - **Tools:** `Get clip`, `Rotate code`, `Power` and `Report`.
 - **Shortcuts:** full-width `KeyButton` rows for Copy, Paste, Cut, Select all, Undo, Save, Start, Show desktop, Switch windows, Lock screen, Close window, Screen snip and Escape.

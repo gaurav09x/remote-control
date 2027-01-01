@@ -66,7 +66,8 @@ object SessionUi {
         if (size <= 0f) 0 else (((pos - origin) / size) * 65535f).toInt().coerceIn(0, 65535)
 
     /** True when the rail shows the mouse buttons: switch on and input allowed (#262 D2, #193). */
-    fun mouseButtonsShown(switchOn: Boolean, viewOnly: Boolean): Boolean = switchOn && inputAllowed(viewOnly)
+    fun mouseButtonsShown(switchOn: Boolean, virtualMouse: Boolean, viewOnly: Boolean): Boolean =
+        (switchOn || virtualMouse) && inputAllowed(viewOnly)
 
     /** True when the phone may send input: touch, mouse, wheel and keys (#129). */
     fun inputAllowed(viewOnly: Boolean): Boolean = !viewOnly
@@ -190,21 +191,21 @@ object SessionUi {
     fun pointerShown(connected: Boolean, visible: Boolean): Boolean = connected && visible
 
     /**
-     * Top-left of the pointer dot in container pixels. [nx] and [ny] are the
-     * normalized T_CURSOR values (0..65535). The dot centre follows the
-     * video rect given by [left], [top], [width] and [height], and the dot
-     * stays inside that rect. [size] is the dot size in pixels.
+     * Top-left of the cursor arrow in container pixels. [nx] and [ny] are the
+     * normalized T_CURSOR values (0..65535). The arrow tip sits at the point
+     * in the video rect given by [left], [top], [width] and [height], and the
+     * arrow box stays inside that rect. [size] is the arrow size in pixels.
      */
     fun pointerPosition(
         nx: Int, ny: Int, left: Float, top: Float, width: Float, height: Float, size: Float,
     ): Pair<Float, Float> {
         val x = nx.coerceIn(0, 65535) / 65535f
         val y = ny.coerceIn(0, 65535) / 65535f
-        val cx = left + x * width - size / 2f
-        val cy = top + y * height - size / 2f
+        val px = left + x * width
+        val py = top + y * height
         val maxX = (left + width - size).coerceAtLeast(left)
         val maxY = (top + height - size).coerceAtLeast(top)
-        return cx.coerceIn(left, maxX) to cy.coerceIn(top, maxY)
+        return px.coerceIn(left, maxX) to py.coerceIn(top, maxY)
     }
 
     /**

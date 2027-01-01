@@ -130,19 +130,19 @@ class SessionUiTest {
         assertEquals(32768, y)
         assertTrue(visible)
         assertFalse(unpackCursor(byteArrayOf(0, 0, 0, 0, 0)).third)
-        // Centre of the video rect, dot size 18 -> top-left 491, 351.
-        val (mx, my) = SessionUi.pointerPosition(32768, 32768, 0f, 0f, 1000f, 720f, 18f)
-        assertEquals(491f, mx, 0.05f)
-        assertEquals(351f, my, 0.05f)
+        // Centre of the video rect: the arrow tip sits at the point, 24 dp arrow.
+        val (mx, my) = SessionUi.pointerPosition(32768, 32768, 0f, 0f, 1000f, 720f, 24f)
+        assertEquals(500f, mx, 0.05f)
+        assertEquals(360f, my, 0.05f)
         // Letterbox offset follows the video rect.
-        val (ox, oy) = SessionUi.pointerPosition(32768, 32768, 100f, 40f, 800f, 600f, 20f)
-        assertEquals(490f, ox, 0.05f)
-        assertEquals(330f, oy, 0.05f)
-        // The dot stays inside the video rect at the edges.
-        assertEquals(0f to 0f, SessionUi.pointerPosition(0, 0, 0f, 0f, 1000f, 720f, 18f))
-        assertEquals(982f to 702f, SessionUi.pointerPosition(65535, 65535, 0f, 0f, 1000f, 720f, 18f))
+        val (ox, oy) = SessionUi.pointerPosition(32768, 32768, 100f, 40f, 800f, 600f, 24f)
+        assertEquals(500f, ox, 0.05f)
+        assertEquals(340f, oy, 0.05f)
+        // The arrow box stays inside the video rect at the edges.
+        assertEquals(0f to 0f, SessionUi.pointerPosition(0, 0, 0f, 0f, 1000f, 720f, 24f))
+        assertEquals(976f to 696f, SessionUi.pointerPosition(65535, 65535, 0f, 0f, 1000f, 720f, 24f))
         // Out-of-range values clamp to the edges.
-        assertEquals(0f to 702f, SessionUi.pointerPosition(-5, 70000, 0f, 0f, 1000f, 720f, 18f))
+        assertEquals(0f to 696f, SessionUi.pointerPosition(-5, 70000, 0f, 0f, 1000f, 720f, 24f))
         // Shown only while connected and the host says visible.
         assertTrue(SessionUi.pointerShown(true, true))
         assertFalse(SessionUi.pointerShown(false, true))
@@ -238,9 +238,12 @@ class SessionUiTest {
     @Test
     fun mouseButtonsShowOnlyWhenSwitchOnAndInputAllowed() {
         // #262 D2: no dead buttons (#193): show only with the switch on.
-        assertTrue(SessionUi.mouseButtonsShown(true, false))
-        assertFalse(SessionUi.mouseButtonsShown(false, false))
-        assertFalse(SessionUi.mouseButtonsShown(true, true))
+        assertTrue(SessionUi.mouseButtonsShown(true, false, false))
+        assertFalse(SessionUi.mouseButtonsShown(false, false, false))
+        assertFalse(SessionUi.mouseButtonsShown(true, false, true))
+        // Virtual mouse mode shows the buttons without the separate switch.
+        assertTrue(SessionUi.mouseButtonsShown(false, true, false))
+        assertFalse(SessionUi.mouseButtonsShown(false, true, true))
     }
 
     @Test

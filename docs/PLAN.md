@@ -247,7 +247,7 @@ Video: Input page with `Touch Mode` / `Cursor Mode`, `Tablet Touch Mode`,
 - Wireframe: Input page, top row `Touch mode` with the switch and the note
   `Direct touch` or `Touchpad`. `Show mouse buttons` is a switch. When it is
   on, a row of 44 dp buttons (Left, Right, Middle) sits above the rail. The
-  small pointer is an 18 dp accent dot with a 1 dp white edge, drawn in the
+  pointer is a 24 dp arrow cursor, white with a dark edge, drawn in the
   video overlay. `Right click` (D7) is the `Right` button of the same row. Show a control only
   when its switch is on (#253).
 
@@ -259,7 +259,10 @@ MOUSE_MOVE, MOUSE_BUTTON and WHEEL.
 
 Gaps to build, one PR each:
 - D1. [done] Touchpad mode (`Cursor Mode`): a switch in the Input page over the
-  current `Touch mode: Direct touch` line. In Touchpad mode a finger move
+  current `Touch mode: Direct touch` line. The switch is labeled `Virtual mouse`,
+  and the line reads `Touch mode: Virtual mouse` while it is on. It shows the
+  cursor dot on the video at the finger pointer, even before the host echo, and
+  shows the `Left`, `Right` and `Middle` buttons on the rail. A finger move
   sends relative mouse moves (scale by a fixed factor, no absolute jump).
   Tap = left click. Two-finger tap = right click. One-finger drag after a
   short hold = left drag. Two-finger vertical drag = wheel. Use the existing
@@ -267,9 +270,10 @@ Gaps to build, one PR each:
 - D2. [done] Show mouse buttons: a switch that shows Left, Right and Middle buttons
   on the control rail while on. `Middle click` moves from the Input page to
   these buttons. Shown only when the switch is on (#193: no dead buttons).
-- D3. [done] Virtual mouse: a small pointer drawn on the phone from the existing
+- D3. [done] Virtual mouse: an arrow cursor drawn on the phone from the existing
   `T_CURSOR` echo packets (host already sends them; the app only counts
-  them today). Needed most in Touchpad mode. Draw in the video overlay, no
+  them today). Needed most in Touchpad mode. In Virtual mouse mode the arrow
+  shows at the finger pointer before the echo. Draw in the video overlay, no
   new wire message.
 - D4. [done] Horizontal scroll: two-finger horizontal drag sends `WHEEL` with `dx`.
   The wire format already has `dx`; the Windows injector drops it today.
@@ -357,3 +361,97 @@ Open gaps (all in D above):
 Python tests, `scripts/check_testing_counts.py`, `scripts/check_doc_links.py`,
 Android `./gradlew testDebugUnitTest assembleDebug`, and one real phone
 check recorded in `docs/TESTING.md`. Update `CHANGELOG.md` for code changes.
+
+## Right strip, virtual mouse, live keyboard and codec fallback
+
+Source: user request with the Stardesk Remote Access picture. Do these in
+order, one PR each. PR 0 is the arrow cursor work already in the tree.
+
+### PR 0. Arrow cursor (done)
+- 24 dp white arrow with a dark edge in the video overlay. Tip at the pointer.
+- Files: `pointer_arrow.xml`, `activity_session.xml`, `SessionUi.kt`,
+  `SessionActivity.kt`, `SessionUiTest.kt`, `docs/TESTING.md`, docs.
+- Real phone check list in `docs/TESTING.md` (arrow size, tip position, look).
+  Not checked on a real phone yet.
+
+### PR 1. Permanent right strip and panel merge (no wire change)
+- One dark strip on the right edge, always visible in the session (hidden in
+  PiP and mini window). Five controls, top to bottom: `Panel`, `Keyboard`,
+  mouse circle (PR 3), `Show Desktop`, `Expand All Windows`.
+- Each control: 24 dp icon, 12 sp label, 56 dp touch target. The strip takes
+  touches only on the controls; the rest passes to the video.
+- Delete the old rail buttons (Panel, Keys, Shortcuts, Desktop, Windows) and
+  the `railMouseButtons` row.
+- Move every remaining bottom-bar control into the panel pages: clipboard
+  (paste, get clip) and Files, Power, Rotate code, View only and Auto-lock to
+  Tools; modifiers (Ctrl, Alt, Shift, Win), F1-F24, media keys, Esc, Tab,
+  Backspace and Enter to Shortcuts; zoom, full screen, quality, frame rate and
+  resolution stay in Display. Merge Security into Tools.
+- Remove `textInput`, `sendTextButton`, `keyRow`, `controlBar` and `actionRow`
+  from the main screen. The panel tabs become Display, Input, Tools and
+  Shortcuts.
+- Delete the double-tap on the black strip handler and the `lastStripTap*`
+  state. The top bar still hides and shows.
+- `Show Desktop` sends the existing Win+D combo. `Expand All Windows` sends
+  Win+Tab (Task View on the laptop) with the existing key messages. A phone
+  side window list needs a new host message: separate later PR behind a new
+  capability, only if Win+Tab is not enough.
+- Files: `activity_session.xml`, `SessionActivity.kt`, `SessionUi.kt`,
+  `strings.xml`, `dimens.xml`, new strip icons, `SessionUiTest.kt`.
+- Real phone check: strip fits small landscape screens, video still full,
+  every moved control works.
+
+### PR 2. Live typing through the phone keyboard (small host fix)
+- Strip `Keyboard` opens the phone keyboard at once. A hidden `EditText`
+  takes the input. No Send button. No on-screen key buttons.
+- Send each committed character through `T_INPUT` `EV_TEXT`; send Backspace
+  and Enter as keys. Do not send composing text until the phone commits it.
+- Delete the Keyboard panel page, the PC keyboard grid, `kbTextInput`,
+  `kbSendButton`, `textInput` and `sendTextButton`.
+- Host `WinSendInput` `EV_TEXT` today types only keys in `build_vk_map()`.
+  Add the Unicode path (`KEYEVENTF_UNICODE`) so symbols and non-Latin text
+  also arrive. Python injector test. X11 already uses `xdotool type`.
+- Files: `SessionActivity.kt`, `activity_session.xml`, `injector.py`,
+  `test_injector.py`, `ANDROID_DESIGN.md`, `CHANGELOG.md`.
+- Real phone check: live typing in Notepad, Backspace, Enter, symbols.
+
+### PR 3. Virtual mouse circle and floating mouse (no wire change)
+- The circle button on the strip shows a white mouse icon in a dark circle.
+  A tap turns Virtual mouse on and off. The Input page switch stays in sync.
+- On: the circle grows into a floating mouse shape with three buttons (left,
+  right and wheel/middle) and a body, with a scale and fade animation. It sits
+  next to the arrow cursor and moves with it, kept inside the video rect.
+- Gestures on the mouse: drag the body = relative move (same gain), tap the
+  left or right zone = click, drag the wheel zone = wheel. Touches outside
+  the mouse keep the current touchpad gestures.
+- Off: the shape shrinks back to the circle, the arrow and mouse buttons go.
+- Replace the `Left`, `Right` and `Middle` rail buttons with the mouse shape.
+  Remove the `Show mouse buttons` switch.
+- Pure rules in `SessionUi` (offset, clamp, hit test) with JVM tests.
+- Files: new drawables, `activity_session.xml`, `SessionUi.kt`,
+  `SessionActivity.kt`, `UiMotion.kt`, `SessionUiTest.kt`.
+- Real phone check: animation, button zones, small screens.
+
+### PR 4. HEVC auto fallback (wire change, new capability)
+- First step: better decoder check. List HEVC only when a hardware HEVC
+  decoder exists (API 29+ `isHardwareAccelerated`) and it is not a blocked
+  model. Pure helper + JVM test.
+- Second step: runtime fallback behind a new capability `CAP_CODEC_SWITCH`
+  (`0x20`). New messages `T_CODEC_REQ` (phone to host, codec id) and
+  `T_CODEC_STATE` (host to phone, codec id, status). Host stops the encoder,
+  switches with `_switch_codec`, wants a keyframe and replies. An old host
+  ignores both messages; the phone falls back to H.264 only when the
+  capability is set.
+- Trigger in the phone: decoder create fails, a `MediaCodec` error, or no
+  decoded HEVC frame 3 s after the first keyframe. Send `T_CODEC_REQ(H264)`
+  once, rebuild the decoder on `T_CODEC_STATE`, and skip HEVC on the next
+  connection to the same laptop.
+- Files: `Protocol.kt`, `protocol.py`, `host.py`, `RemoteSession.kt`,
+  `H264Decoder.kt`, `docs/PROTOCOL.md`, `gen_vectors.py`,
+  `protocol_vectors.json`, `ProtocolVectorsTest.kt`, `test_host*.py`.
+- Real phone check on a phone with weak HEVC support.
+
+### Order and checks
+1. Commit PR 0, then PR 1, PR 2, PR 3, PR 4 from fresh `main`.
+2. Each PR: update `CHANGELOG.md`, `ANDROID_DESIGN.md`, and `TESTING.md`.
+3. Run the checks in `Checks for every step` before each push.
