@@ -197,4 +197,12 @@ class SessionUiTest {
         assertFalse(SessionUi.enterPipOnLeave(true, false, true))
         assertFalse(SessionUi.enterPipOnLeave(true, true, false))
     }
+
+    @Test
+    fun mouseButtonsShowOnlyWhenSwitchOnAndInputAllowed() {
+        // #262 D2: no dead buttons (#193): show only with the switch on.
+        assertTrue(SessionUi.mouseButtonsShown(true, false))
+        assertFalse(SessionUi.mouseButtonsShown(false, false))
+        assertFalse(SessionUi.mouseButtonsShown(true, true))
+    }
 }

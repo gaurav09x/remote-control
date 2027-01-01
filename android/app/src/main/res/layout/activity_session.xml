@@ -329,6 +329,44 @@
         android:gravity="center_horizontal"
         android:orientation="vertical">
 
+        <!-- #193, D2: mouse buttons show only when the Input switch is on. -->
+        <LinearLayout
+            android:id="@+id/railMouseButtons"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/space_1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/mouseLeftButton"
+                style="@style/KeyButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="@dimen/target_min"
+                android:text="@string/mouse_left"
+                android:contentDescription="@string/cd_mouse_left" />
+
+            <Button
+                android:id="@+id/mouseRightButton"
+                style="@style/KeyButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="@dimen/target_min"
+                android:text="@string/mouse_right"
+                android:contentDescription="@string/cd_mouse_right" />
+
+            <Button
+                android:id="@+id/mouseMiddleButton"
+                style="@style/KeyButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="@dimen/target_min"
+                android:text="@string/mouse_middle"
+                android:contentDescription="@string/cd_mouse_middle" />
+        </LinearLayout>
+
         <Button
             android:id="@+id/railPanelButton"
             style="@style/KeyButton"
@@ -723,14 +761,16 @@
                         android:layout_marginTop="@dimen/space_1"
                         android:text="@string/panel_input_hint" />
 
-                    <Button
-                        android:id="@+id/middleButton"
-                        style="@style/ButtonSecondary"
+                    <CheckBox
+                        android:id="@+id/mouseButtonsSwitch"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_4"
-                        android:text="@string/panel_middle_click"
-                        android:contentDescription="@string/cd_panel_middle" />
+                        android:layout_marginTop="@dimen/space_2"
+                        android:minHeight="@dimen/target_min"
+                        android:text="@string/panel_show_mouse_buttons"
+                        android:textColor="@color/rc_text"
+                        android:textSize="@dimen/text_body"
+                        android:contentDescription="@string/panel_show_mouse_buttons" />
                 </LinearLayout>
 
                 <!-- Security page -->

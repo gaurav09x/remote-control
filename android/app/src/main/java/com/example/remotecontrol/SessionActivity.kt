@@ -125,6 +125,8 @@ class SessionActivity : Activity() {
     private var padTwoTap = false
     private var padTwoTapDone = false
     // #137: sound switch state and last host AUDIO_STATE byte.
+    // #262 D2: show Left, Right and Middle buttons on the rail.
+    private var showMouseButtons = false
     private var audioWanted = false
     private var audioState = AUDIO_STATE_OFF
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -448,13 +450,6 @@ class SessionActivity : Activity() {
         findViewById<Button>(R.id.zoomInButton).setOnClickListener {
             zoomAbout(ZOOM_STEP, videoContainer.width / 2f, videoContainer.height / 2f)
         }
-        findViewById<Button>(R.id.middleButton).setOnClickListener {
-            val nx = normX(downX)
-            val ny = normY(downY)
-            session.sendMouseMove(nx, ny)
-            session.sendMouseButton(MOUSE_MIDDLE, true, nx, ny)
-            session.sendMouseButton(MOUSE_MIDDLE, false, nx, ny)
-        }
         zoomText.setOnClickListener {
             zoom = 1f
             panX = 0f
@@ -483,6 +478,13 @@ class SessionActivity : Activity() {
             updateViewOnlyLabel()
         }
         updateViewOnlyLabel()
+        val mouseSwitch = findViewById<CheckBox>(R.id.mouseButtonsSwitch)
+        mouseSwitch.isChecked = showMouseButtons
+        mouseSwitch.setOnCheckedChangeListener { _, checked ->
+            showMouseButtons = checked
+            updateMouseButtons()
+        }
+        updateMouseButtons()
         privateButton = findViewById(R.id.privateButton)
         privateButton?.setOnClickListener {
             privateWanted = !privateWanted
@@ -638,6 +640,26 @@ class SessionActivity : Activity() {
     private fun updateViewOnlyLabel() {
         findViewById<Button>(R.id.panelViewOnlyButton).text =
             getString(if (viewOnly) R.string.panel_view_only_on else R.string.panel_view_only_off)
+        updateMouseButtons()
+    }
+
+    /** D2 (#193): the mouse buttons show only when the switch is on and input is allowed. */
+    private fun updateMouseButtons() {
+        val row = findViewById<View>(R.id.railMouseButtons)
+        row.visibility = if (SessionUi.mouseButtonsShown(showMouseButtons, viewOnly)) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+    }
+
+    /** Send one mouse click at the last pointer position. */
+    private fun clickButton(button: Int) {
+        val nx = normX(downX)
+        val ny = normY(downY)
+        session.sendMouseMove(nx, ny)
+        session.sendMouseButton(button, true, nx, ny)
+        session.sendMouseButton(button, false, nx, ny)
     }
 
     private fun updatePrivateLabel() {
@@ -1265,6 +1287,15 @@ class SessionActivity : Activity() {
         }
         sideRail?.findViewById<Button>(R.id.railWindowsButton)?.setOnClickListener {
             sendCombo(SessionUi.switchWindowsCombo())
+        }
+        sideRail?.findViewById<Button>(R.id.mouseLeftButton)?.setOnClickListener {
+            clickButton(MOUSE_LEFT)
+        }
+        sideRail?.findViewById<Button>(R.id.mouseRightButton)?.setOnClickListener {
+            clickButton(MOUSE_RIGHT)
+        }
+        sideRail?.findViewById<Button>(R.id.mouseMiddleButton)?.setOnClickListener {
+            clickButton(MOUSE_MIDDLE)
         }
         panelScrim?.setOnClickListener { closePanel() }
         findViewById<Button>(R.id.panelCloseButton).setOnClickListener { closePanel() }

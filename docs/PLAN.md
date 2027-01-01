@@ -263,7 +263,7 @@ Gaps to build, one PR each:
   Tap = left click. Two-finger tap = right click. One-finger drag after a
   short hold = left drag. Two-finger vertical drag = wheel. Use the existing
   MOUSE_MOVE, MOUSE_BUTTON and WHEEL messages. Keep Direct touch as default.
-- D2. Show mouse buttons: a switch that shows Left, Right and Middle buttons
+- D2. [done] Show mouse buttons: a switch that shows Left, Right and Middle buttons
   on the control rail while on. `Middle click` moves from the Input page to
   these buttons. Shown only when the switch is on (#193: no dead buttons).
 - D3. [done] Virtual mouse: a small pointer drawn on the phone from the existing
