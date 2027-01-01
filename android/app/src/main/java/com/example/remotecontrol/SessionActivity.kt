@@ -53,6 +53,7 @@ import kotlin.math.roundToInt
  *  - Mid button      : middle click at the last touched point
  *  - pinch           : zoom the video (80% .. 400%) around the pinch point
  *  - two fingers drag: scroll wheel (both axes) when not zoomed in, pan the zoomed view
+ *  - three fingers drag: vertical scroll wheel at any zoom (#262, D5)
  *  - zoom buttons    : - / + step the zoom around the screen centre
  * Touch coordinates are relative to the video view, so they stay correct at
  * any zoom and pan. Below 100% the video stays centred on the phone screen.
@@ -235,6 +236,7 @@ class SessionActivity : Activity() {
         private const val MODE_PINCH = 2
         private const val MODE_PAN = 3
         private const val MODE_SCROLL = 4
+        private const val MODE_THREE_SCROLL = 5
         private const val REQUEST_PICK_FILE = 43
         // FPS values divide the host's 60 Hz video timer, so each preset is
         // really delivered: 60/3 = 20, 60/2 = 30, 60/1 = 60. The same steps
@@ -2002,7 +2004,12 @@ class SessionActivity : Activity() {
                     dragging = false
                 }
                 multiTouch = true
-                if (event.pointerCount >= 2) {
+                if (event.pointerCount >= 3) {
+                    // #262 D5: three fingers scroll vertically at any zoom.
+                    lastWheelY = pointerAvgY(event)
+                    wheelAccumY = 0f
+                    gestureMode = MODE_THREE_SCROLL
+                } else if (event.pointerCount >= 2) {
                     startDist = pointerDistance(event).coerceAtLeast(1f)
                     startMidX = pointerMidX(event)
                     startMidY = pointerMidY(event)
@@ -2214,6 +2221,15 @@ class SessionActivity : Activity() {
     }
 
     private fun handleTwoFingerMove(event: MotionEvent) {
+        if (gestureMode == MODE_THREE_SCROLL) {
+            // #262 D5: three-finger vertical drag sends wheel steps at any zoom.
+            val y = pointerAvgY(event)
+            val (stepsY, remY) = SessionUi.wheelSteps(y - lastWheelY, wheelAccumY)
+            lastWheelY = y
+            wheelAccumY = remY
+            if (stepsY != 0) session.sendWheel(0, stepsY)
+            return
+        }
         val dist = pointerDistance(event).coerceAtLeast(1f)
         val midX = pointerMidX(event)
         val midY = pointerMidY(event)
@@ -2224,7 +2240,7 @@ class SessionActivity : Activity() {
             if (abs(ratio - 1f) > 0.15f) {
                 gestureMode = MODE_PINCH
             } else if (abs(midY - startMidY) > touchSlop || abs(midX - startMidX) > touchSlop) {
-                gestureMode = if (zoom > 1.01f) MODE_PAN else MODE_SCROLL
+                gestureMode = if (SessionUi.twoFingerPans(zoom)) MODE_PAN else MODE_SCROLL
             }
         }
         when (gestureMode) {

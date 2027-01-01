@@ -219,4 +219,27 @@ class SessionUiTest {
         assertFalse(SessionUi.mouseButtonsShown(false, false))
         assertFalse(SessionUi.mouseButtonsShown(true, true))
     }
+
+    @Test
+    fun twoFingerDragPansOnlyWhenZoomed() {
+        // #262 D5: two fingers pan at zoom above 100%, else scroll.
+        assertFalse(SessionUi.twoFingerPans(1f))
+        assertFalse(SessionUi.twoFingerPans(0.8f))
+        assertTrue(SessionUi.twoFingerPans(1.5f))
+        assertTrue(SessionUi.twoFingerPans(4f))
+    }
+
+    @Test
+    fun threeFingerDragSendsVerticalWheelOnly() {
+        // #262 D5: a 3-finger drag sends wheel steps on the vertical axis only.
+        val (dy, rem) = SessionUi.wheelSteps(60f, 0f)
+        assertEquals(2, dy)
+        assertEquals(12f, rem)
+        // Small moves add up in the remainder (30 = 1 step + 6 px).
+        val (dy2, rem2) = SessionUi.wheelSteps(30f, rem)
+        assertEquals(1, dy2)
+        assertEquals(18f, rem2)
+        // A slow move under the step size sends nothing yet.
+        assertEquals(0, SessionUi.wheelSteps(10f, 0f).first)
+    }
 }

@@ -275,9 +275,10 @@ Gaps to build, one PR each:
   Send `MOUSEEVENTF_HWHEEL` (`0x1000`) for `dx`, and `dy` as now. Small
   agent PR with an injector test. An old host ignores `dx` (no crash). The
   X11 test backend uses xdotool buttons 6 and 7 for `dx`.
-- D5. Scroll at any zoom: today two-finger drag pans when zoomed. Add
+- D5. [done] Scroll at any zoom: today two-finger drag pans when zoomed. Add
   three-finger vertical drag = wheel at any zoom. Two-finger drag stays =
-  pan when zoomed, wheel at 100%. No wire change.
+  pan when zoomed, wheel at 100%. No wire change. Built: a third finger
+  starts a vertical wheel at any zoom.
 - D6. Tablet touch mode: on a tablet screen the black bars take touches.
   Map the whole screen to the laptop (no edge clamp inside the bars), and
   keep zoom, pan and scroll gestures inside the bars. No wire change.
@@ -322,7 +323,6 @@ Already built and tested (real phone, host wheel counter rose):
 Open gaps (all in D above):
 - Touchpad (relative pointer) mode, D1.
 - On-screen mouse buttons, D2.
-- Scroll while zoomed, D5.
 - Tablet touch in the black bars, D6.
 - Right-click button, D7.
 - External mouse and keyboard on the phone, E (#263).

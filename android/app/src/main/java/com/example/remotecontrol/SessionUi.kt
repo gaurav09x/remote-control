@@ -144,6 +144,12 @@ object SessionUi {
     }
 
     /**
+     * True when a two-finger drag pans the view (#262, D5). False when it
+     * sends wheel steps. Three fingers scroll at any zoom.
+     */
+    fun twoFingerPans(zoom: Float): Boolean = zoom > 1.01f
+
+    /**
      * Wheel steps for a scroll drag (#262, D4). [delta] is the finger move
      * since the last event, [accum] the remainder from earlier moves. Return
      * the step count and the new remainder. One step is [step] pixels.
