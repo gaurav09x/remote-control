@@ -296,7 +296,7 @@ u32 seq | u8 type | body
 |---:|---|---|
 | 1 | MOUSE_MOVE | `<u16 x, u16 y>` normalized |
 | 2 | MOUSE_BUTTON | `<u8 button, u8 pressed, u16 x, u16 y>` button 1 left, 2 middle, 3 right |
-| 3 | WHEEL | `<i16 dx, i16 dy>` |
+| 3 | WHEEL | `<i16 dx, i16 dy>`; `dy` vertical scroll, `dx` horizontal scroll (#262 D4) |
 | 4 | KEY | `<u16 keysym, u8 pressed, u8 modifiers>` keysyms are X11 keysym codes; modifiers bit 0 shift, 1 ctrl, 2 alt, 3 super. Covers keysyms up to 0xFFFF, including F1..F24 |
 | 5 | TEXT | `<u8 length, utf8 bytes>` max 64 bytes |
 | 6 | CLOSE | empty; host ends the session |

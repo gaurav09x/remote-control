@@ -270,7 +270,7 @@ Gaps to build, one PR each:
   `T_CURSOR` echo packets (host already sends them; the app only counts
   them today). Needed most in Touchpad mode. Draw in the video overlay, no
   new wire message.
-- D4. Horizontal scroll: two-finger horizontal drag sends `WHEEL` with `dx`.
+- D4. [done] Horizontal scroll: two-finger horizontal drag sends `WHEEL` with `dx`.
   The wire format already has `dx`; the Windows injector drops it today.
   Send `MOUSEEVENTF_HWHEEL` (`0x1000`) for `dx`, and `dy` as now. Small
   agent PR with an injector test. An old host ignores `dx` (no crash). The
@@ -322,7 +322,6 @@ Already built and tested (real phone, host wheel counter rose):
 Open gaps (all in D above):
 - Touchpad (relative pointer) mode, D1.
 - On-screen mouse buttons, D2.
-- Horizontal scroll (host drops `dx`), D4.
 - Scroll while zoomed, D5.
 - Tablet touch in the black bars, D6.
 - Right-click button, D7.

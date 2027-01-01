@@ -15,6 +15,8 @@ from remotecontrol.injector import (
     create_injector,
     key_sequence,
     modifier_values,
+    wheel_inputs,
+    x11_wheel_buttons,
 )
 from remotecontrol.inputs import (
     KEY_DOWN,
@@ -130,6 +132,26 @@ def test_windows_shortcut_combos():
     ]
     # Alt+F4: close window.
     assert key_sequence(vk[0xFFC1], False, MOD_ALT, MODIFIER_VKS) == [(0x73, True), (0x12, True)]
+
+
+def test_wheel_inputs_use_wheel_and_hwheel():
+    # #262 D4: dy uses MOUSEEVENTF_WHEEL, dx uses MOUSEEVENTF_HWHEEL.
+    assert wheel_inputs(0, 1) == [(0x0800, 1 << 16)]
+    assert wheel_inputs(0, -1) == [(0x0800, 0xFFFF << 16)]
+    assert wheel_inputs(1, 0) == [(0x1000, 1 << 16)]
+    assert wheel_inputs(-1, 0) == [(0x1000, 0xFFFF << 16)]
+    assert wheel_inputs(0, 0) == []
+    assert wheel_inputs(2, 3) == [(0x0800, 3 << 16), (0x1000, 2 << 16)]
+
+
+def test_x11_wheel_buttons_for_both_axes():
+    # #262 D4: buttons 4/5 for dy, 6/7 for dx, at most 10 clicks each.
+    assert x11_wheel_buttons(0, 2) == ["4", "4"]
+    assert x11_wheel_buttons(0, -1) == ["5"]
+    assert x11_wheel_buttons(3, 0) == ["7", "7", "7"]
+    assert x11_wheel_buttons(-1, 0) == ["6"]
+    assert x11_wheel_buttons(0, 0) == []
+    assert len(x11_wheel_buttons(20, 0)) == 10
 
 
 def test_create_injector_unknown_backend():
