@@ -329,7 +329,7 @@
         android:gravity="center_horizontal"
         android:orientation="vertical">
 
-        <!-- #193, D2: mouse buttons show only when the Input switch is on. -->
+        <!-- #193, D2: mouse buttons show only when the Input switch is on and input is allowed. -->
         <LinearLayout
             android:id="@+id/railMouseButtons"
             android:layout_width="wrap_content"
@@ -344,6 +344,7 @@
                 style="@style/KeyButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/space_1"
                 android:minWidth="@dimen/target_min"
                 android:text="@string/mouse_left"
                 android:contentDescription="@string/cd_mouse_left" />
@@ -353,6 +354,7 @@
                 style="@style/KeyButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/space_1"
                 android:minWidth="@dimen/target_min"
                 android:text="@string/mouse_right"
                 android:contentDescription="@string/cd_mouse_right" />

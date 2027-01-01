@@ -476,6 +476,7 @@ class SessionActivity : Activity() {
             viewOnly = !viewOnly
             session.viewOnly = viewOnly
             updateViewOnlyLabel()
+            updateMouseButtons()
         }
         updateViewOnlyLabel()
         val mouseSwitch = findViewById<CheckBox>(R.id.mouseButtonsSwitch)
@@ -640,7 +641,6 @@ class SessionActivity : Activity() {
     private fun updateViewOnlyLabel() {
         findViewById<Button>(R.id.panelViewOnlyButton).text =
             getString(if (viewOnly) R.string.panel_view_only_on else R.string.panel_view_only_off)
-        updateMouseButtons()
     }
 
     /** D2 (#193): the mouse buttons show only when the switch is on and input is allowed. */

@@ -54,7 +54,7 @@ object SessionUi {
     fun switchWindowsCombo(): KeyCombo = KeyCombo(KEY_TAB, MOD_ALT)
 
     /** True when the rail shows the mouse buttons: switch on and input allowed (#262 D2, #193). */
-    fun mouseButtonsShown(switchOn: Boolean, viewOnly: Boolean): Boolean = switchOn && !viewOnly
+    fun mouseButtonsShown(switchOn: Boolean, viewOnly: Boolean): Boolean = switchOn && inputAllowed(viewOnly)
 
     /** True when the phone may send input: touch, mouse, wheel and keys (#129). */
     fun inputAllowed(viewOnly: Boolean): Boolean = !viewOnly
