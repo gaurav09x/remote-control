@@ -174,8 +174,10 @@ input. There is no Send button and no on-screen key grid. The field sends
 only committed text as `T_INPUT` `EV_TEXT`; composing text (candidate word,
 pinyin, accent) waits for the keyboard to commit it. Backspace sends
 `KEY_BACKSPACE` as a key (one per removed unit, up to 16), Enter sends
-`KEY_RETURN`, and a second tap or Back closes the keyboard. Opening the panel
-or PiP also closes it. On the host, `WinSendInput` now sends `EV_TEXT` with
+`KEY_RETURN`, and a second tap or Back closes the keyboard. A new touch on the
+video area or the black bars also closes it (#184, `SessionUi.hideTypingOnTouch`),
+so the keyboard never covers a live touch. The field stays focusable. Opening
+the panel or PiP also closes it. On the host, `WinSendInput` now sends `EV_TEXT` with
 `KEYEVENTF_UNICODE`, one UTF-16 unit per key down and up, so symbols and
 non-Latin text arrive. Control characters are skipped: they come as `EV_KEY`.
 X11 still uses `xdotool type`.

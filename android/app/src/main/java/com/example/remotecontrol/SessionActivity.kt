@@ -2116,6 +2116,8 @@ class SessionActivity : Activity() {
         // #261: the small window shows video only, so touch does nothing.
         if (inPip) return
         if (!sessionStarted) return
+        // #184: a new touch on the desktop closes the phone keyboard.
+        if (SessionUi.hideTypingOnTouch(typingOn, event.actionMasked)) hideTyping()
         // #60: a tap while drag-locked releases the left button and does nothing else.
         if (dragLocked && event.actionMasked == MotionEvent.ACTION_DOWN) {
             val nx = normX(event.x)

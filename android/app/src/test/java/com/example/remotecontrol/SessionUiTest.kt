@@ -348,4 +348,13 @@ class SessionUiTest {
         assertEquals(KEY_LEFT, SessionUi.gamepadToKeysym(21))
         assertNull(SessionUi.gamepadToKeysym(999))
     }
+
+    @Test
+    fun typingClosesOnDesktopTouchOnly() {
+        // Android MotionEvent.ACTION_DOWN is 0; other actions do not close it.
+        assertTrue(SessionUi.hideTypingOnTouch(true, 0))
+        assertFalse(SessionUi.hideTypingOnTouch(true, 1))
+        assertFalse(SessionUi.hideTypingOnTouch(true, 2))
+        assertFalse(SessionUi.hideTypingOnTouch(false, 0))
+    }
 }

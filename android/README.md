@@ -54,6 +54,9 @@ the right strip, the panel sheet, the Files sheet, the stats line and the
 drag marker move clear of the bars. In the small window the video takes no
 insets.
 
+Live typing (#184): a new touch on the video area or the black bars closes the
+phone keyboard. Tap `Keyboard` on the right strip to open it again.
+
 Back gesture rule in a session: Back first closes the Files sheet or the
 panel when one is open. Else, when the phone supports a small window, Back
 moves the live session to the small window (it stays connected). Else Back

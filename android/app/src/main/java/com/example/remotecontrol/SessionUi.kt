@@ -167,6 +167,10 @@ object SessionUi {
         else -> 0
     }
 
+    /** True when a new touch on the desktop must close the phone keyboard (#184). */
+    fun hideTypingOnTouch(typingOn: Boolean, actionMasked: Int): Boolean =
+        typingOn && actionMasked == 0
+
     /** True when Back or Home may move the live session to the small window (#261). */
     fun enterPipOnLeave(connected: Boolean, pipSupported: Boolean, pipOn: Boolean): Boolean =
         connected && pipSupported && pipOn
