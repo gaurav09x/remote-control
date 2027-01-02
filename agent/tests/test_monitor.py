@@ -209,6 +209,62 @@ def test_capture_size_switch_and_native():
         host.stop()
 
 
+def test_capture_size_switch_keeps_the_capture_source(two_monitors, monkeypatch):
+    """A size switch wraps the open source and must not open or close it again.
+
+    A second DXGI camera on the same output crashes the host."""
+    from remotecontrol import host as host_mod
+
+    real = host_mod.create_capture
+    calls = []
+
+    def counting(*args, **kwargs):
+        calls.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(host_mod, "create_capture", counting)
+    host = Host(HostConfig(
+        port=0, width=1920, height=1080, fps=30, bitrate=1_000_000,
+        capture="mss", injector="recording", encoder="libx264",
+        verbose=False, lan_beacon=False,
+    ))
+    closed = []
+    base = host._base_capture
+    original_close = base.close
+
+    def close():
+        closed.append(True)
+        original_close()
+
+    monkeypatch.setattr(base, "close", close)
+
+    def poll_until(cond):
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            c.poll(0.05)
+            if cond():
+                return True
+        return False
+
+    try:
+        host.start()
+        c = PhoneClient("127.0.0.1", host.address[1], host.code, host.host_id.hex(), decode=False)
+        assert c.connect(3.0)
+        for want in [(1280, 720), (1920, 1080), (1280, 720), (0, 0), (1920, 1080)]:
+            c.capture_size = None
+            c.request_capture_size(*want)
+            assert poll_until(lambda: c.capture_size is not None)
+            size = want if want != (0, 0) else (1920, 1080)
+            assert c.capture_size == (size[0], size[1], 0)
+            assert (host.width, host.height) == size
+        # The source was created once and was never closed by a switch.
+        assert len(calls) == 1
+        assert closed == []
+        c.close()
+    finally:
+        host.stop()
+
+
 def test_probe_reason_uses_the_last_error_line():
     nl = chr(10)
     text = "line one" + nl + "RuntimeError: no frame" + nl
