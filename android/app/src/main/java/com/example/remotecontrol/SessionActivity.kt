@@ -183,11 +183,6 @@ class SessionActivity : Activity() {
     private var dragging = false
     private var multiTouch = false
     private lateinit var dragMarker: View
-    // #262 D3: virtual mouse pointer dot from T_CURSOR echoes.
-    private lateinit var pointerCursor: View
-    private var cursorX = 0
-    private var cursorY = 0
-    private var cursorVisible = false
     // #60: drag lock keeps the left button down until the next tap.
     private var dragLocked = false
     private var suppressTap = false
@@ -244,11 +239,16 @@ class SessionActivity : Activity() {
     private val hideControlsRunnable = Runnable { hideControls() }
 
     private val reconnectRunnable = Runnable { reconnectNow() }
+    private var lastNetwork: Network? = null
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             // Wi-Fi <-> mobile data <-> VPN change: the old socket is dead.
             mainHandler.post {
+                // Some phones repeat onAvailable for the same network. Reconnect
+                // only when the default network really changed.
+                if (network == lastNetwork) return@post
+                lastNetwork = network
                 // Only a live session is moved to the new network. At start the
                 // callback fires at once, while the first handshake is running;
                 // that retry would cancel the good session that follows (#258).
@@ -256,6 +256,12 @@ class SessionActivity : Activity() {
                     reconnectAttempt = 0
                     reconnectNow()
                 }
+            }
+        }
+
+        override fun onLost(network: Network) {
+            mainHandler.post {
+                if (network == lastNetwork) lastNetwork = null
             }
         }
     }
@@ -305,7 +311,6 @@ class SessionActivity : Activity() {
         panelSheet = findViewById(R.id.panelSheet)
         panelScrim = findViewById(R.id.panelScrim)
         dragMarker = findViewById(R.id.dragMarker)
-        pointerCursor = findViewById(R.id.pointerCursor)
         mouseShape = findViewById(R.id.mouseShape)
         setupMouseShape()
         typingField = findViewById(R.id.typingField)
@@ -1400,16 +1405,6 @@ class SessionActivity : Activity() {
             }
         }
 
-        override fun onCursor(x: Int, y: Int, visible: Boolean) {
-            mainHandler.post {
-                if (destroyed) return@post
-                cursorX = x
-                cursorY = y
-                cursorVisible = visible
-                updatePointer()
-            }
-        }
-
         override fun onError(message: String, retryable: Boolean) {
             mainHandler.post {
                 if (destroyed) return@post
@@ -1468,7 +1463,6 @@ class SessionActivity : Activity() {
         mainHandler.removeCallbacks(reconnectRunnable)
         reconnectScheduled = false
         connected = false
-        cursorVisible = false
         updatePointer()
         updateActionStates()
         try {
@@ -2231,31 +2225,9 @@ class SessionActivity : Activity() {
         updateActionStates()
     }
 
-    /** Place the cursor arrow: at the finger pointer in Virtual mouse mode, else at the last T_CURSOR echo (#262, D3). */
+    /** The arrow cursor belongs to Virtual mouse only: the pad draws it at its
+     *  tip. Simple touch mode shows no cursor overlay. */
     private fun updatePointer() {
-        if (touchpadMode) {
-            // Virtual mouse: the pad is the pointer, and it draws the arrow at
-            // its tip. The separate cursor arrow is not used.
-            pointerCursor.visibility = View.GONE
-            updateMouseShape()
-            return
-        }
-        if (!SessionUi.pointerShown(connected, cursorVisible)) {
-            pointerCursor.visibility = View.GONE
-            updateMouseShape()
-            return
-        }
-        val size = resources.getDimension(R.dimen.pointer_size)
-        val left = videoLeft().roundToInt().toFloat()
-        val top = videoTop().roundToInt().toFloat()
-        val w = (baseFitW * zoom).roundToInt().coerceAtLeast(1).toFloat()
-        val h = (baseFitH * zoom).roundToInt().coerceAtLeast(1).toFloat()
-        val (x, y) = SessionUi.pointerPosition(cursorX, cursorY, left, top, w, h, size)
-        val lp = pointerCursor.layoutParams as FrameLayout.LayoutParams
-        lp.leftMargin = x.roundToInt()
-        lp.topMargin = y.roundToInt()
-        pointerCursor.layoutParams = lp
-        pointerCursor.visibility = View.VISIBLE
         updateMouseShape()
     }
 

@@ -141,30 +141,15 @@ class SessionUiTest {
     }
 
     @Test
-    fun virtualPointerFollowsCursorEcho() {
-        // #262 D3: the T_CURSOR echo gives the dot centre in the video rect.
+    fun cursorEchoUnpacksCoordinates() {
+        // #262 D3: the T_CURSOR echo gives the pointer position and visibility.
+        // Simple touch mode draws no cursor arrow; Virtual mouse draws its own
+        // arrow at the pad tip, so the app only unpacks the echo for stats.
         val (x, y, visible) = unpackCursor(byteArrayOf(0x00, 0x80.toByte(), 0x00, 0x80.toByte(), 1))
         assertEquals(32768, x)
         assertEquals(32768, y)
         assertTrue(visible)
         assertFalse(unpackCursor(byteArrayOf(0, 0, 0, 0, 0)).third)
-        // Centre of the video rect: the arrow tip sits at the point, 24 dp arrow.
-        val (mx, my) = SessionUi.pointerPosition(32768, 32768, 0f, 0f, 1000f, 720f, 24f)
-        assertEquals(500f, mx, 0.05f)
-        assertEquals(360f, my, 0.05f)
-        // Letterbox offset follows the video rect.
-        val (ox, oy) = SessionUi.pointerPosition(32768, 32768, 100f, 40f, 800f, 600f, 24f)
-        assertEquals(500f, ox, 0.05f)
-        assertEquals(340f, oy, 0.05f)
-        // The arrow box stays inside the video rect at the edges.
-        assertEquals(0f to 0f, SessionUi.pointerPosition(0, 0, 0f, 0f, 1000f, 720f, 24f))
-        assertEquals(976f to 696f, SessionUi.pointerPosition(65535, 65535, 0f, 0f, 1000f, 720f, 24f))
-        // Out-of-range values clamp to the edges.
-        assertEquals(0f to 696f, SessionUi.pointerPosition(-5, 70000, 0f, 0f, 1000f, 720f, 24f))
-        // Shown only while connected and the host says visible.
-        assertTrue(SessionUi.pointerShown(true, true))
-        assertFalse(SessionUi.pointerShown(false, true))
-        assertFalse(SessionUi.pointerShown(true, false))
     }
 
     @Test

@@ -335,27 +335,6 @@ object SessionUi {
         else -> -1
     }
 
-    /** True when the pointer dot shows: connected and the host says visible (#262, D3). */
-    fun pointerShown(connected: Boolean, visible: Boolean): Boolean = connected && visible
-
-    /**
-     * Top-left of the cursor arrow in container pixels. [nx] and [ny] are the
-     * normalized T_CURSOR values (0..65535). The arrow tip sits at the point
-     * in the video rect given by [left], [top], [width] and [height], and the
-     * arrow box stays inside that rect. [size] is the arrow size in pixels.
-     */
-    fun pointerPosition(
-        nx: Int, ny: Int, left: Float, top: Float, width: Float, height: Float, size: Float,
-    ): Pair<Float, Float> {
-        val x = nx.coerceIn(0, 65535) / 65535f
-        val y = ny.coerceIn(0, 65535) / 65535f
-        val px = left + x * width
-        val py = top + y * height
-        val maxX = (left + width - size).coerceAtLeast(left)
-        val maxY = (top + height - size).coerceAtLeast(top)
-        return px.coerceIn(left, maxX) to py.coerceIn(top, maxY)
-    }
-
     /** Zones of the floating mouse shape (PR 3). */
     enum class MouseZone { BODY, LEFT, RIGHT, WHEEL, OUTSIDE }
 

@@ -60,8 +60,8 @@ changes the session screen, the capture size, or the mouse code.
   and the pointer are one object. The view is `mouse_shape_total_w` wide
   (24 dp arrow + 8 dp gap + 96 dp pad) and `mouse_shape_h` (120 dp) high. Its
   top-left corner is the pointer tip (`SessionUi.padTipPosition`): the arrow is
-  drawn at that corner and the pad sits to its right. The separate
-  `pointerCursor` hides in this mode.
+  drawn at that corner and the pad sits to its right. That arrow is the virtual
+  cursor, and it exists only in Virtual mouse mode.
 - The pad has three keys in its top half: left, right, and the wheel strip in
   the middle (`SessionUi.mouseZone`, `MOUSE_BUTTON_TOP` 0.5,
   `MOUSE_WHEEL_HALF` 0.12). The lower half is the body for relative moves. A
@@ -71,7 +71,9 @@ changes the session screen, the capture size, or the mouse code.
   it for a middle click. The touch deltas use raw screen coordinates.
 - One finger on the video in touchpad mode moves the pointer with gain 1.5
   (`SessionUi.touchpadMove`) and the same edge-pan rule.
-- Direct touch mode: the arrow follows the `T_CURSOR` echo from the host.
+- Simple touch (direct touch) mode shows no cursor overlay. The laptop cursor
+  is part of the video. The `T_CURSOR` echo is still unpacked for stats, but
+  no pointer arrow is drawn.
 - Every pointer position is clamped inside the pointer area (section 5).
 
 ## 5. Edge reaction for the right edge and the far bottom

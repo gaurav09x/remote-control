@@ -140,10 +140,11 @@ The virtual mouse pad (`mouseShape`) and the pointer are one object in
 Virtual mouse mode. The view is `mouse_shape_total_w` wide (24 dp arrow + 8 dp
 gap + 96 dp pad) and `mouse_shape_h` (120 dp) high; its top-left corner is the
 pointer tip (`SessionUi.padTipPosition`). The arrow is drawn at that corner,
-the pad to its right. The separate `pointerCursor` (24 dp arrow, white with a
-dark edge) hides in Virtual mouse mode and shows in Direct touch mode, where
-it follows the `T_CURSOR` echo packets and hides when the host says not
-visible. The pad and the arrow hide when the session is not connected.
+the pad to its right. That arrow is the virtual cursor, and it exists only in
+Virtual mouse mode. Simple touch (Direct touch) mode shows no cursor overlay:
+the laptop cursor is part of the video, and the `T_CURSOR` echo packets are
+only counted for stats. The pad and the arrow hide when the session is not
+connected.
 
 The right strip (`sideStrip`, `bg_strip`, 80% opaque `rc_panel_glass`) sits at
 the end edge and is always visible in the session (PR 1). It hides in PiP and in the mini window. It has
