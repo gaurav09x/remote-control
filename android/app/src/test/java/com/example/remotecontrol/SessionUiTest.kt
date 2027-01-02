@@ -267,33 +267,121 @@ class SessionUiTest {
     }
 
     @Test
-    fun mouseShapeSitsNextToThePointerAndStaysInsideTheVideo() {
-        // PR 3: the floating mouse sits lower right of the arrow tip.
-        val (x, y) = SessionUi.mouseShapePosition(100f, 100f, 60f, 90f, 0f, 0f, 400f, 300f)
-        assertEquals(106f, x, 0.01f)
-        assertEquals(64f, y, 0.01f)
-        // Near the right edge it flips to the left of the arrow.
-        val (fx, _) = SessionUi.mouseShapePosition(380f, 100f, 60f, 90f, 0f, 0f, 400f, 300f)
-        assertEquals(314f, fx, 0.01f)
-        // Near the bottom edge it clamps inside the video rect.
-        val (_, by) = SessionUi.mouseShapePosition(100f, 290f, 60f, 90f, 0f, 0f, 400f, 300f)
-        assertEquals(210f, by, 0.01f)
-        // A rect smaller than the shape keeps it at the rect origin.
-        val (sx, sy) = SessionUi.mouseShapePosition(5f, 5f, 60f, 90f, 10f, 20f, 40f, 50f)
+    fun mouseShapeSitsNextToTheArrowAndFlipsAtTheEdges() {
+        // PR 3: the arrow stays on the pointer. The shape sits to the lower
+        // right of the arrow, with a small gap.
+        val gap = SessionUi.MOUSE_CURSOR_GAP
+        val (x, y) = SessionUi.mouseShapePosition(100f, 100f, 24f, 60f, 90f, gap, 0f, 0f, 400f, 300f)
+        assertEquals(100f + 24f + gap, x, 0.01f)
+        assertEquals(100f + 24f + gap, y, 0.01f)
+        // Near the right edge the shape flips to the left of the arrow.
+        val (fx, fy) = SessionUi.mouseShapePosition(380f, 100f, 24f, 60f, 90f, gap, 0f, 0f, 400f, 300f)
+        assertEquals(380f - gap - 60f, fx, 0.01f)
+        assertEquals(100f + 24f + gap, fy, 0.01f)
+        // Near the bottom edge the shape flips above the arrow.
+        val (bx, by) = SessionUi.mouseShapePosition(100f, 280f, 24f, 60f, 90f, gap, 0f, 0f, 400f, 300f)
+        assertEquals(100f + 24f + gap, bx, 0.01f)
+        assertEquals(280f - gap - 90f, by, 0.01f)
+        // Near the bottom right corner it flips both ways.
+        val (cx, cy) = SessionUi.mouseShapePosition(380f, 280f, 24f, 60f, 90f, gap, 0f, 0f, 400f, 300f)
+        assertEquals(380f - gap - 60f, cx, 0.01f)
+        assertEquals(280f - gap - 90f, cy, 0.01f)
+        // A rect smaller than the shape keeps it inside the rect.
+        val (sx, sy) = SessionUi.mouseShapePosition(5f, 5f, 24f, 60f, 90f, gap, 10f, 20f, 40f, 50f)
         assertEquals(10f, sx, 0.01f)
         assertEquals(20f, sy, 0.01f)
+        // The shape stays inside the rect at every arrow point, and only
+        // overlaps the arrow box when the rect is too small for both.
+        for (ax in 0..376 step 4) for (ay in 0..276 step 4) {
+            val (mx, my) = SessionUi.mouseShapePosition(ax.toFloat(), ay.toFloat(), 24f, 60f, 90f, gap, 0f, 0f, 400f, 300f)
+            assertTrue(mx >= 0f && my >= 0f && mx + 60f <= 400f && my + 90f <= 300f)
+            val overlaps = mx < ax + 24f && ax < mx + 60f && my < ay + 24f && ay < my + 90f
+            assertFalse("shape overlaps the arrow at $ax,$ay", overlaps)
+        }
     }
 
     @Test
     fun mouseZoneSplitsButtonsWheelAndBody() {
-        // PR 3: top third left and right buttons, centre wheel strip, rest body.
-        assertEquals(SessionUi.MouseZone.LEFT, SessionUi.mouseZone(10f, 10f, 60f, 90f))
-        assertEquals(SessionUi.MouseZone.RIGHT, SessionUi.mouseZone(50f, 10f, 60f, 90f))
-        assertEquals(SessionUi.MouseZone.WHEEL, SessionUi.mouseZone(30f, 10f, 60f, 90f))
-        assertEquals(SessionUi.MouseZone.BODY, SessionUi.mouseZone(30f, 80f, 60f, 90f))
-        assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(-1f, 10f, 60f, 90f))
-        assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(60f, 10f, 60f, 90f))
+        // PR 3: old shape layout, big sizes. Top 62% has the left and right
+        // buttons with the wheel strip between them, the rest is the body.
+        val w = 132f
+        val h = 156f
+        assertEquals(SessionUi.MouseZone.LEFT, SessionUi.mouseZone(20f, 20f, w, h))
+        assertEquals(SessionUi.MouseZone.WHEEL, SessionUi.mouseZone(66f, 20f, w, h))
+        assertEquals(SessionUi.MouseZone.RIGHT, SessionUi.mouseZone(110f, 20f, w, h))
+        // Wheel strip limits: centre 20% of the width.
+        assertEquals(SessionUi.MouseZone.LEFT, SessionUi.mouseZone(52f, 20f, w, h))
+        assertEquals(SessionUi.MouseZone.WHEEL, SessionUi.mouseZone(54f, 20f, w, h))
+        assertEquals(SessionUi.MouseZone.WHEEL, SessionUi.mouseZone(78f, 20f, w, h))
+        assertEquals(SessionUi.MouseZone.RIGHT, SessionUi.mouseZone(80f, 20f, w, h))
+        // Top buttons end at 62% of the height, the body is below.
+        assertEquals(SessionUi.MouseZone.LEFT, SessionUi.mouseZone(20f, 95f, w, h))
+        assertEquals(SessionUi.MouseZone.BODY, SessionUi.mouseZone(20f, 98f, w, h))
+        assertEquals(SessionUi.MouseZone.BODY, SessionUi.mouseZone(66f, 140f, w, h))
+        assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(-1f, 10f, w, h))
+        assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(w, 10f, w, h))
         assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(10f, 10f, 0f, 0f))
+    }
+
+    @Test
+    fun mouseWheelTapIsMiddleClickAndDragScrolls() {
+        // PR 3: a still tap on the wheel strip is a middle click.
+        val slop = 24f
+        assertTrue(SessionUi.mouseWheelClick(0f, false, slop))
+        assertTrue(SessionUi.mouseWheelClick(slop, false, slop))
+        // The finger moved past the slop: no click.
+        assertFalse(SessionUi.mouseWheelClick(slop + 1f, false, slop))
+        // A wheel step was sent: no click, even when the net move is small.
+        assertFalse(SessionUi.mouseWheelClick(4f, true, slop))
+        assertFalse(SessionUi.mouseWheelClick(0f, true, slop))
+    }
+
+    @Test
+    fun mouseEdgePanSlidesPastAnyEdge() {
+        // PR 3: edge overscroll in Virtual mouse mode, both axes.
+        // Away from the edge the pointer moves and the picture stays.
+        val free = SessionUi.mouseEdgePan(
+            0f, 0f, 240f, 240f, 1000f, 1000f, 1000f, 1000f, 240f, 240f,
+        )
+        assertEquals(0f, free.panX, 0.001f)
+        assertEquals(0f, free.panY, 0.001f)
+        assertEquals(240f, free.dx, 0.001f)
+        assertEquals(240f, free.dy, 0.001f)
+        // At the right edge the room is used first, the rest slides the picture.
+        val right = SessionUi.mouseEdgePan(
+            0f, 0f, 50f, 0f, 500f, 10f, 500f, 500f, 240f, 240f,
+        )
+        assertEquals(40f, right.panX, 0.001f)
+        assertEquals(0f, right.panY, 0.001f)
+        assertEquals(10f, right.dx, 0.001f)
+        // A right-bottom corner push slides on both axes (diagonal).
+        val corner = SessionUi.mouseEdgePan(
+            230f, 230f, 50f, 50f, 500f, 0f, 500f, 0f, 240f, 240f,
+        )
+        assertEquals(240f, corner.panX, 0.001f)
+        assertEquals(240f, corner.panY, 0.001f)
+        assertEquals(40f, corner.dx, 0.001f)
+        assertEquals(40f, corner.dy, 0.001f)
+        // The slide stops at the black strip width; the rest is dropped.
+        val cap = SessionUi.mouseEdgePan(
+            230f, 0f, 50f, 0f, 500f, 0f, 500f, 500f, 240f, 240f,
+        )
+        assertEquals(240f, cap.panX, 0.001f)
+        assertEquals(40f, cap.dx, 0.001f)
+        // A push to the left edge slides the picture the other way.
+        val left = SessionUi.mouseEdgePan(
+            0f, 0f, -50f, 0f, 10f, 500f, 500f, 500f, 240f, 240f,
+        )
+        assertEquals(-40f, left.panX, 0.001f)
+        assertEquals(-10f, left.dx, 0.001f)
+        // A drag back first undoes the slide.
+        val back = SessionUi.mouseEdgePan(
+            20f, 30f, -30f, -10f, 500f, 500f, 500f, 500f, 240f, 240f,
+        )
+        assertEquals(0f, back.panX, 0.001f)
+        assertEquals(-10f, back.dx, 0.001f)
+        assertEquals(20f, back.panY, 0.001f)
+        assertEquals(0f, back.dy, 0.001f)
     }
 
     @Test

@@ -172,6 +172,9 @@ class SessionActivity : Activity() {
     private var zoom = 1f
     private var panX = 0f
     private var panY = 0f
+    // PR 3: edge slide in Virtual mouse mode, to make room for the cursor.
+    private var mousePanX = 0f
+    private var mousePanY = 0f
 
     // Touch state
     private var downX = 0f
@@ -194,6 +197,9 @@ class SessionActivity : Activity() {
     private var gestureMode = MODE_NONE
     private var wheelAccumX = 0f
     private var wheelAccumY = 0f
+    // PR 3: wheel strip gesture: tap = middle click, drag = smooth scroll.
+    private var wheelMoved = 0f
+    private var wheelScrolled = false
     private var lastWheelX = 0f
     private var lastWheelY = 0f
     private var startDist = 0f
@@ -439,13 +445,21 @@ class SessionActivity : Activity() {
             zoom = 1f
             panX = 0f
             panY = 0f
+            mousePanX = 0f
+            mousePanY = 0f
             updateVideoLayout()
+            updateActionStates()
         }
         val touchpadSwitch = findViewById<CheckBox>(R.id.touchpadSwitch)
         touchpadSwitch.isChecked = touchpadMode
         touchpadSwitch.setOnCheckedChangeListener { _, checked ->
             if (touchpadMode && !checked && dragging) {
                 session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
+            }
+            if (!checked && (mousePanX != 0f || mousePanY != 0f)) {
+                mousePanX = 0f
+                mousePanY = 0f
+                updateVideoLayout()
             }
             touchpadMode = checked
             dragging = false
@@ -617,7 +631,7 @@ class SessionActivity : Activity() {
         updateMouseShape()
     }
 
-    /** PR 3: show, hide or move the floating mouse shape next to the arrow. */
+    /** PR 3: show, hide or move the floating mouse shape; the arrow stays on the pointer. */
     private fun updateMouseShape() {
         val shape = mouseShape ?: return
         val on = SessionUi.mouseShapeShown(touchpadMode, viewOnly)
@@ -629,13 +643,22 @@ class SessionActivity : Activity() {
         val size = resources.getDimension(R.dimen.pointer_size)
         val mw = resources.getDimension(R.dimen.mouse_shape_w)
         val mh = resources.getDimension(R.dimen.mouse_shape_h)
-        val left = videoLeft()
-        val top = videoTop()
-        val w = (baseFitW * zoom).coerceAtLeast(1f)
-        val h = (baseFitH * zoom).coerceAtLeast(1f)
+        val gap = resources.getDimension(R.dimen.mouse_cursor_gap)
+        val left = videoLeft().roundToInt().toFloat()
+        val top = videoTop().roundToInt().toFloat()
+        val w = (baseFitW * zoom).roundToInt().coerceAtLeast(1).toFloat()
+        val h = (baseFitH * zoom).roundToInt().coerceAtLeast(1).toFloat()
         val (ax, ay) = SessionUi.pointerPosition(padX, padY, left, top, w, h, size)
-        val (mx, my) = SessionUi.mouseShapePosition(ax, ay, mw, mh, left, top, w, h)
+        val (mx, my) = SessionUi.mouseShapePosition(ax, ay, size, mw, mh, gap, left, top, w, h)
         shape.moveTo(mx, my)
+        // The arrow stays on the pointer; the shape sits beside it.
+        if (touchpadMode && SessionUi.pointerShown(connected, true)) {
+            val lp = pointerCursor.layoutParams as FrameLayout.LayoutParams
+            lp.leftMargin = ax.roundToInt()
+            lp.topMargin = ay.roundToInt()
+            pointerCursor.layoutParams = lp
+            pointerCursor.visibility = View.VISIBLE
+        }
     }
 
     /** PR 3: grow and fade the mouse shape in. No animation when motion is off. */
@@ -667,6 +690,35 @@ class SessionActivity : Activity() {
             .start()
     }
 
+    /** PR 3: move the virtual mouse pointer with a finger drag ([dx], [dy] in
+     *  pixels). At any picture edge a further push slides the picture into the
+     *  black strip, so the desktop pans to follow the cursor and the cursor
+     *  can reach the phone screen edge. Other edge pushes undo the slide. */
+    private fun moveVirtualPointer(dx: Float, dy: Float) {
+        val vw = (baseFitW * zoom).coerceAtLeast(1f)
+        val vh = (baseFitH * zoom).coerceAtLeast(1f)
+        val roomL = padX / 65535f * vw
+        val roomR = (65535 - padX) / 65535f * vw
+        val roomT = padY / 65535f * vh
+        val roomB = (65535 - padY) / 65535f * vh
+        val maxX = ((videoContainer.width - vw) / 2f).coerceAtLeast(0f)
+        val maxY = ((videoContainer.height - vh) / 2f).coerceAtLeast(0f)
+        val e = SessionUi.mouseEdgePan(
+            mousePanX, mousePanY, dx, dy, roomL, roomR, roomT, roomB, maxX, maxY,
+        )
+        val panChanged = e.panX != mousePanX || e.panY != mousePanY
+        mousePanX = e.panX
+        mousePanY = e.panY
+        val (nx, ny) = SessionUi.touchpadMove(padX, padY, e.dx, e.dy, vw, vh)
+        padX = nx
+        padY = ny
+        session.sendMouseMove(padX, padY)
+        if (panChanged) updateVideoLayout() else {
+            updatePointer()
+            updateMouseShape()
+        }
+    }
+
     /** PR 3: touches on the mouse shape: drag body = move, tap button = click,
      *  drag wheel = wheel. The arrow cursor follows the move. */
     private fun setupMouseShape() {
@@ -677,26 +729,31 @@ class SessionActivity : Activity() {
                     val btn = if (zone == SessionUi.MouseZone.LEFT) MOUSE_LEFT else MOUSE_RIGHT
                     if (connected && !viewOnly) session.sendMouseButton(btn, true, padX, padY)
                 }
+                SessionUi.MouseZone.WHEEL -> {
+                    wheelAccumY = 0f
+                    wheelMoved = 0f
+                    wheelScrolled = false
+                }
                 else -> {}
             }
         }
         shape.onZoneMove = { zone, dx, dy ->
             if (connected && !viewOnly) when (zone) {
-                SessionUi.MouseZone.BODY -> {
-                    val (nx, ny) = SessionUi.touchpadMove(
-                        padX, padY, dx, dy,
-                        surfaceView.width.toFloat(), surfaceView.height.toFloat(),
-                    )
-                    padX = nx
-                    padY = ny
-                    session.sendMouseMove(padX, padY)
-                    updatePointer()
-                    updateMouseShape()
-                }
+                SessionUi.MouseZone.BODY -> moveVirtualPointer(dx, dy)
+                SessionUi.MouseZone.LEFT -> moveVirtualPointer(dx, dy)
                 SessionUi.MouseZone.WHEEL -> {
-                    val (steps, rem) = SessionUi.wheelSteps(-dy, wheelAccumY)
+                    // Smooth scrolling: small wheel steps while the finger
+                    // drags on the wheel strip (the middle button). A drag
+                    // that sends no step stays a possible middle click.
+                    wheelMoved += abs(dx) + abs(dy)
+                    val (steps, rem) = SessionUi.wheelSteps(
+                        -dy, wheelAccumY, SessionUi.MOUSE_SCROLL_STEP,
+                    )
                     wheelAccumY = rem
-                    if (steps != 0) session.sendWheel(0, steps)
+                    if (steps != 0) {
+                        wheelScrolled = true
+                        session.sendWheel(0, steps)
+                    }
                 }
                 else -> {}
             }
@@ -705,6 +762,13 @@ class SessionActivity : Activity() {
             if (connected && !viewOnly) when (zone) {
                 SessionUi.MouseZone.LEFT -> session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
                 SessionUi.MouseZone.RIGHT -> session.sendMouseButton(MOUSE_RIGHT, false, padX, padY)
+                SessionUi.MouseZone.WHEEL -> {
+                    // A still tap on the wheel strip is a middle click.
+                    if (SessionUi.mouseWheelClick(wheelMoved, wheelScrolled, touchSlop)) {
+                        session.sendMouseButton(MOUSE_MIDDLE, true, padX, padY)
+                        session.sendMouseButton(MOUSE_MIDDLE, false, padX, padY)
+                    }
+                }
                 else -> {}
             }
         }
@@ -1583,7 +1647,7 @@ class SessionActivity : Activity() {
         typingField?.requestFocus()
         // Post: the field needs focus before the keyboard can open.
         mainHandler.post {
-            val imm = getSystemService(Context.INPUT_SERVICE) as InputMethodManager
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             typingField?.let { imm.showSoftInput(it, InputMethodManager.SHOW_IMPLICIT) }
         }
         sideStrip?.findViewById<View>(R.id.stripKeyboardButton)?.isSelected = true
@@ -1594,7 +1658,7 @@ class SessionActivity : Activity() {
     private fun hideTyping() {
         typingOn = false
         val field = typingField ?: return
-        val imm = getSystemService(Context.INPUT_SERVICE) as InputMethodManager
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(field.windowToken, 0)
         field.setText("")
         field.clearFocus()
@@ -1637,6 +1701,11 @@ class SessionActivity : Activity() {
         sideStrip?.findViewById<View>(R.id.stripMouseButton)?.setOnClickListener {
             if (viewOnly) return@setOnClickListener
             touchpadMode = !touchpadMode
+            if (!touchpadMode && (mousePanX != 0f || mousePanY != 0f)) {
+                mousePanX = 0f
+                mousePanY = 0f
+                updateVideoLayout()
+            }
             dragging = false
             multiTouch = false
             padTwoTap = false
@@ -2085,12 +2154,14 @@ class SessionActivity : Activity() {
         val scale = min(cw.toFloat() / videoW, ch.toFloat() / videoH)
         baseFitW = (videoW * scale).toFloat()
         baseFitH = (videoH * scale).toFloat()
+        mousePanX = 0f
+        mousePanY = 0f
         clampPan()
         updateVideoLayout()
     }
 
-    private fun videoLeft(): Float = (videoContainer.width - baseFitW * zoom) / 2f + panX
-    private fun videoTop(): Float = (videoContainer.height - baseFitH * zoom) / 2f + panY
+    private fun videoLeft(): Float = (videoContainer.width - baseFitW * zoom) / 2f + panX + mousePanX
+    private fun videoTop(): Float = (videoContainer.height - baseFitH * zoom) / 2f + panY + mousePanY
 
     private fun clampPan() {
         val cw = videoContainer.width.toFloat()
@@ -2109,8 +2180,8 @@ class SessionActivity : Activity() {
         if (cw <= 0 || ch <= 0 || baseFitW <= 0f) return
         val w = (baseFitW * zoom).roundToInt().coerceAtLeast(1)
         val h = (baseFitH * zoom).roundToInt().coerceAtLeast(1)
-        val left = ((cw - w) / 2f + panX).roundToInt()
-        val top = ((ch - h) / 2f + panY).roundToInt()
+        val left = ((cw - w) / 2f + panX + mousePanX).roundToInt()
+        val top = ((ch - h) / 2f + panY + mousePanY).roundToInt()
         val lp = FrameLayout.LayoutParams(w, h)
         lp.gravity = Gravity.TOP or Gravity.START
         lp.leftMargin = left
@@ -2139,6 +2210,8 @@ class SessionActivity : Activity() {
         val fx = (focusX - oldLeft) / oldW
         val fy = (focusY - oldTop) / oldH
         zoom = z
+        mousePanX = 0f
+        mousePanY = 0f
         val newW = baseFitW * zoom
         val newH = baseFitH * zoom
         panX = focusX - fx * newW - (cw - newW) / 2f
@@ -2161,9 +2234,13 @@ class SessionActivity : Activity() {
         val top = videoTop().roundToInt().toFloat()
         val w = (baseFitW * zoom).roundToInt().coerceAtLeast(1).toFloat()
         val h = (baseFitH * zoom).roundToInt().coerceAtLeast(1).toFloat()
-        val nx = if (local) padX else cursorX
-        val ny = if (local) padY else cursorY
-        val (x, y) = SessionUi.pointerPosition(nx, ny, left, top, w, h, size)
+        if (local) {
+            // Virtual mouse mode: the arrow sits on the pointer and the
+            // shape moves beside it.
+            updateMouseShape()
+            return
+        }
+        val (x, y) = SessionUi.pointerPosition(cursorX, cursorY, left, top, w, h, size)
         val lp = pointerCursor.layoutParams as FrameLayout.LayoutParams
         lp.leftMargin = x.roundToInt()
         lp.topMargin = y.roundToInt()
@@ -2463,14 +2540,7 @@ class SessionActivity : Activity() {
                             session.sendMouseButton(MOUSE_LEFT, true, padX, padY)
                         }
                     }
-                    val (nx, ny) = SessionUi.touchpadMove(
-                        padX, padY, dx, dy,
-                        surfaceView.width.toFloat(), surfaceView.height.toFloat(),
-                    )
-                    padX = nx
-                    padY = ny
-                    session.sendMouseMove(padX, padY)
-                    updatePointer()
+                    moveVirtualPointer(dx, dy)
                 }
             }
             MotionEvent.ACTION_POINTER_UP -> {

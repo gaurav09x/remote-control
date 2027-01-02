@@ -237,32 +237,38 @@ object SessionUi {
     /** Zones of the floating mouse shape (PR 3). */
     enum class MouseZone { BODY, LEFT, RIGHT, WHEEL, OUTSIDE }
 
+    /** Gap between the cursor arrow and the mouse shape, in pixels. */
+    const val MOUSE_CURSOR_GAP = 8f
+
+    /** Scroll step for a drag on the shape wheel: small for smooth scrolling. */
+    const val MOUSE_SCROLL_STEP = 8f
+
     /**
-     * Top-left of the floating mouse shape (PR 3). The shape sits next to the
-     * arrow: the pointer point is [px], [py] in container pixels, the shape is
-     * [mouseW] by [mouseH]. It goes to the lower right of the point when room
-     * allows, else above-left, and always stays inside the video rect.
+     * Top-left of the floating mouse shape (PR 3). The cursor arrow box top-left
+     * is [ax], [ay] in container pixels, and the arrow stays on the pointer.
+     * The shape sits to the lower right of the arrow with [gap] pixels of
+     * space. Near the right or bottom edge of the video rect it flips to the
+     * left or above the arrow, so the arrow keeps tracking the pointer. The
+     * shape stays inside the video rect.
      */
     fun mouseShapePosition(
-        px: Float, py: Float, mouseW: Float, mouseH: Float,
-        left: Float, top: Float, width: Float, height: Float,
+        ax: Float, ay: Float, arrowSize: Float, mouseW: Float, mouseH: Float,
+        gap: Float, left: Float, top: Float, width: Float, height: Float,
     ): Pair<Float, Float> {
-        val gap = 6f
         val maxX = (left + width - mouseW).coerceAtLeast(left)
         val maxY = (top + height - mouseH).coerceAtLeast(top)
-        var x = px + gap
-        var y = py - mouseH * 0.4f
-        if (x > maxX) x = px - gap - mouseW
-        x = x.coerceIn(left, maxX)
-        y = y.coerceIn(top, maxY)
-        return x to y
+        var x = ax + arrowSize + gap
+        if (x > maxX) x = ax - gap - mouseW
+        var y = ay + arrowSize + gap
+        if (y > maxY) y = ay - gap - mouseH
+        return x.coerceIn(left, maxX) to y.coerceIn(top, maxY)
     }
 
     /**
      * Zone of a touch in the floating mouse shape (PR 3). [x], [y] are touch
      * pixels relative to the shape's top-left; [w], [h] the shape size. The
-     * top third is split into left and right buttons, the wheel is a narrow
-     * strip in the top centre, the rest is the body (relative move).
+     * top 62% holds the left and right buttons with the wheel strip between
+     * them (middle button, smooth scroll); the rest is the body (relative move).
      */
     fun mouseZone(x: Float, y: Float, w: Float, h: Float): MouseZone {
         if (x < 0f || y < 0f || x >= w || y >= h || w <= 0f || h <= 0f) return MouseZone.OUTSIDE
@@ -274,6 +280,71 @@ object SessionUi {
             return if (x < wx) MouseZone.LEFT else MouseZone.RIGHT
         }
         return MouseZone.BODY
+    }
+
+    /**
+     * True when a tap on the wheel strip is a middle button click (PR 3): the
+     * finger did not scroll ([scrolled] false) and moved no more than [slop]
+     * pixels in total ([moved]). A drag scrolls the wheel instead.
+     */
+    fun mouseWheelClick(moved: Float, scrolled: Boolean, slop: Float): Boolean =
+        !scrolled && moved <= slop
+
+    /** Result of an edge overscroll move in Virtual mouse mode. */
+    data class EdgePan(val panX: Float, val panY: Float, val dx: Float, val dy: Float)
+
+    /**
+     * Edge overscroll on one axis for Virtual mouse (PR 3). The cursor stays
+     * inside the remote picture. When the finger pushes past the picture limit,
+     * the rest of the move slides the picture, until the picture border reaches
+     * the screen border ([maxPan] is the black strip width). [roomNeg] and
+     * [roomPos] are the pointer room left to the low and high edge. Returns the
+     * new slide and the pointer move that is left after the slide.
+     */
+    private fun mouseEdgeAxis(
+        pan: Float, delta: Float, roomNeg: Float, roomPos: Float, maxPan: Float,
+    ): Pair<Float, Float> {
+        val max = maxPan.coerceAtLeast(0f)
+        val p = pan.coerceIn(-max, max)
+        if (delta > 0f) {
+            if (p < 0f) {
+                val back = minOf(delta, -p)
+                return (p + back) to (delta - back)
+            }
+            val extra = delta - roomPos.coerceAtLeast(0f)
+            if (extra > 0f) {
+                val np = (p + extra).coerceAtMost(max)
+                return np to (delta - (np - p))
+            }
+        } else if (delta < 0f) {
+            if (p > 0f) {
+                val back = minOf(-delta, p)
+                return (p - back) to (delta + back)
+            }
+            val extra = -delta - roomNeg.coerceAtLeast(0f)
+            if (extra > 0f) {
+                val np = (p - extra).coerceAtLeast(-max)
+                return np to (delta + (p - np))
+            }
+        }
+        return p to delta
+    }
+
+    /**
+     * Edge overscroll for Virtual mouse (PR 3), both axes. At any picture edge
+     * a further push slides the picture by the overflow so the desktop pans to
+     * follow the cursor; a corner push slides on both axes. [maxX], [maxY] are
+     * the black strip widths; the picture stops when its border reaches the
+     * screen border.
+     */
+    fun mouseEdgePan(
+        panX: Float, panY: Float, dxPx: Float, dyPx: Float,
+        roomLeft: Float, roomRight: Float, roomTop: Float, roomBottom: Float,
+        maxX: Float, maxY: Float,
+    ): EdgePan {
+        val (px, mx) = mouseEdgeAxis(panX, dxPx, roomLeft, roomRight, maxX)
+        val (py, my) = mouseEdgeAxis(panY, dyPx, roomTop, roomBottom, maxY)
+        return EdgePan(px, py, mx, my)
     }
 
     /**

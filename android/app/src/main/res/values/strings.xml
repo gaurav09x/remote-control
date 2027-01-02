@@ -104,7 +104,7 @@
     <string name="action_forget_all">Forget all</string>
     <string name="status_all_forgotten">All saved laptops forgotten.</string>
     <string name="status_no_saved">No saved laptops yet. Connect once to save one.</string>
-    <string name="saved_last_used"> (last used)</string>
+    <string name="saved_last_used">" (last used)"</string>
     <string name="saved_entry">%1$s - %2$s%3$s</string>
     <string name="action_forget_all_laptops">Forget all laptops</string>
     <string name="action_rename_current">Rename current</string>
@@ -127,7 +127,7 @@
     <string name="status_found_saved">Found %1$s at %2$s. Tap Connect.</string>
     <string name="status_found_new">Found laptop at %1$s. Enter the code, then tap Connect.</string>
     <string name="status_looking">Looking for a laptop on this Wi-Fi...</string>
-    <string name="beacon_hostname_prefix">%1$s - </string>
+    <string name="beacon_hostname_prefix">"%1$s - "</string>
     <string name="beacon_entry">%1$s%2$s (%3$s)</string>
     <string name="dlg_choose_laptop">Choose your laptop</string>
     <string name="status_no_host_found">No laptop with this host id found on this Wi-Fi. Check the host is running, the host id is right, and the phone is on the same Wi-Fi.</string>
@@ -150,7 +150,7 @@
     <string name="status_qr_scanned">QR code scanned. Connecting...</string>
     <string name="status_bad_settings">Bad connection settings: %1$s\nGo back and check the address, code and host id.</string>
     <string name="toast_phone_clip_empty">Phone clipboard is empty. Copy some text first, then try again.</string>
-    <string name="clipboard_cut_note"> (cut to %1$d bytes)</string>
+    <string name="clipboard_cut_note">" (cut to %1$d bytes)"</string>
     <string name="toast_sent_clipboard">Sent phone clipboard to the laptop%1$s</string>
     <string name="toast_asking_clipboard">Asking the laptop for its clipboard...</string>
     <string name="dlg_rotate_title">Rotate pairing code?</string>
@@ -204,8 +204,8 @@
     <string name="power_failed">%1$s failed on the laptop. Check the laptop, then try again.</string>
     <string name="toast_sharing_monitor">Sharing monitor %1$d (%2$dx%3$d).</string>
     <string name="monitor_entry">Monitor %1$d — %2$dx%3$d</string>
-    <string name="monitor_main"> (main)</string>
-    <string name="monitor_current">  ✓</string>
+    <string name="monitor_main">" (main)"</string>
+    <string name="monitor_current">"  ✓"</string>
     <string name="dlg_share_screen">Share screen</string>
     <string name="dlg_new_code_title">New pairing code</string>
     <string name="dlg_new_code_msg">The laptop now uses this code. Write it down; the old code no longer works.\n\n%1$s</string>
