@@ -89,8 +89,17 @@ def bounds_center(bounds: str) -> tuple[int, int]:
     return (x1 + x2) // 2, (y1 + y2) // 2
 
 
+def hide_keyboard(adb: Adb) -> None:
+    # The soft keyboard shrinks the window and can cover the next field, so a
+    # tap at its old bounds misses. Hide the keyboard first when it is shown.
+    if "mInputShown=true" in adb.shell("dumpsys", "input_method", check=False):
+        adb.keyevent(4)
+        time.sleep(1.0)
+
+
 def fill(adb: Adb, field: str, value: str, verify_visible: bool = True) -> None:
     for attempt in range(1, 6):
+        hide_keyboard(adb)
         nodes = adb.dump()
         if field not in nodes:
             raise RuntimeError(f"{field} not on screen")
@@ -140,6 +149,7 @@ def main(argv=None) -> int:
         fill(adb, "portInput", str(args.port))
     fill(adb, "codeInput", args.code)
     # The advanced fields (host id, MAC, helper port) start folded. Open them first.
+    hide_keyboard(adb)
     nodes = adb.dump()
     tx, ty = bounds_center(nodes["advancedToggle"]["bounds"])
     adb.tap(tx, ty)
