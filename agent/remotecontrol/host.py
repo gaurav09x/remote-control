@@ -503,6 +503,10 @@ class Host:
         self._injector_lock = threading.Lock()
         # Guards capture, prepare and the encoder against a monitor switch.
         self._pipeline_lock = threading.Lock()
+        # Number of threads waiting to change the pipeline (monitor, capture
+        # size, codec). The capture loop yields while it is not zero, so it
+        # cannot starve the change on _pipeline_lock on a slow machine.
+        self._pipeline_waiters = 0
         self._cursor = (0, 0)
         # Tray "pause control": frames and input injection hold until resumed.
         self._paused = False
@@ -1605,6 +1609,10 @@ class Host:
             if not has_client or self._paused:
                 time.sleep(0.005)
                 continue
+            if self._pipeline_waiters:
+                # Let a waiting change take the lock before the next grab.
+                time.sleep(0.002)
+                continue
             cap_t0 = time.monotonic_ns()
             with self._pipeline_lock:
                 try:
@@ -1820,20 +1828,24 @@ class Host:
         wanted = self.cfg.encoder
         if codec == "h264" and is_hevc_name(wanted or ""):
             wanted = "auto"
-        with self._pipeline_lock:
-            old = self.encoder
-            try:
-                new = H264Encoder(
-                    self.width, self.height, self.cfg.fps, self._bitrate,
-                    encoder=wanted, codec=codec,
-                )
-            except Exception:
-                return False
-            if getattr(new, "video_codec", "h264") != codec:
-                new.close()
-                return False
-            self.encoder = new
-            old.close()
+        self._pipeline_waiters += 1
+        try:
+            with self._pipeline_lock:
+                old = self.encoder
+                try:
+                    new = H264Encoder(
+                        self.width, self.height, self.cfg.fps, self._bitrate,
+                        encoder=wanted, codec=codec,
+                    )
+                except Exception:
+                    return False
+                if getattr(new, "video_codec", "h264") != codec:
+                    new.close()
+                    return False
+                self.encoder = new
+                old.close()
+        finally:
+            self._pipeline_waiters -= 1
         self._last_frame = None
         with self._keyframe_lock:
             self._keyframe_wanted = True
@@ -1907,13 +1919,17 @@ class Host:
             return
         # The capture thread must not convert with the old encoder or leave a
         # frame of the old size in the queue.
-        with self._pipeline_lock:
-            self.capture, self.encoder = new_cap, new_enc
-            self._base_capture = new_cap
-            self.width, self.height = new_cap.width, new_cap.height
-            self._monitor = index
-            self._last_frame = None
-            self._drain_capture_q()
+        self._pipeline_waiters += 1
+        try:
+            with self._pipeline_lock:
+                self.capture, self.encoder = new_cap, new_enc
+                self._base_capture = new_cap
+                self.width, self.height = new_cap.width, new_cap.height
+                self._monitor = index
+                self._last_frame = None
+                self._drain_capture_q()
+        finally:
+            self._pipeline_waiters -= 1
         # Swap and close the old injector under the lock, so the input
         # thread cannot call apply() on it after close().
         with self._injector_lock:
@@ -1980,11 +1996,15 @@ class Host:
                 pack_capture_size_result(self.width, self.height, CAPTURE_SIZE_BAD),
             )
             return
-        with self._pipeline_lock:
-            self.capture, self.encoder = new_cap, new_enc
-            self.width, self.height = new_cap.width, new_cap.height
-            self._last_frame = None
-            self._drain_capture_q()
+        self._pipeline_waiters += 1
+        try:
+            with self._pipeline_lock:
+                self.capture, self.encoder = new_cap, new_enc
+                self.width, self.height = new_cap.width, new_cap.height
+                self._last_frame = None
+                self._drain_capture_q()
+        finally:
+            self._pipeline_waiters -= 1
         with self._injector_lock:
             self.injector = new_inj
             old_inj.close()
