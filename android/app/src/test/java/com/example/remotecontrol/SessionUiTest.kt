@@ -239,6 +239,19 @@ class SessionUiTest {
     }
 
     @Test
+    fun tabletTouchMapsToTheVideoRectNotTheWindow() {
+        // 16:10 tablet (1280 x 800) with a 16:9 laptop video: the video is
+        // 1280 x 720, centred, with a 40 px black bar on top and bottom (#174).
+        val left = 640f - 1280f / 2f
+        val top = 400f - 720f / 2f
+        // The window centre lands on the laptop centre.
+        assertEquals(32767, SessionUi.screenNorm(640f, left, 1280f))
+        assertEquals(32767, SessionUi.screenNorm(400f, top, 720f))
+        // A tap in the top black bar maps to the top laptop edge.
+        assertEquals(0, SessionUi.screenNorm(10f, top, 720f))
+    }
+
+    @Test
     fun screenNormMapsVideoRectAndClampsBars() {
         // #262 D6: screen pixels map to the laptop through the video rect.
         assertEquals(0, SessionUi.screenNorm(100f, 100f, 400f))

@@ -1,7 +1,7 @@
 # Plan: close the feature gap with Stardesk Remote Access
 
 Tracking issue: #253.
-Checked against the GitHub issues on 2026-12-31.
+Checked against the GitHub issues on 2027-01-02.
 
 ## Ground rules
 
@@ -28,6 +28,8 @@ Checked against the GitHub issues on 2026-12-31.
 ### Closed after the merged fix was checked on `main`
 - #177, #182, #183, #188, #194. Merged PRs #241, #239, #238, #237 and #240
   did the work.
+- #128 single client flag. Merged PR #315 (`--single-client`, merged as
+  `037a92e`, CI green). Closed on 2027-01-02. Not checked on a real phone.
 
 ### Design backlog, not duplicates
 - #200 quality indicator, #199 color-safe colors, #196 main screen error state,
@@ -37,7 +39,7 @@ Checked against the GitHub issues on 2026-12-31.
 - Use #193 and #199 as rules in Phase 1 UI work.
 
 ### Independent backlog
-- #129 view-only mode (optional Phase 1 extra), #128 single client flag,
+- #129 view-only mode (optional Phase 1 extra),
   #127 clipboard retry, #130 relay expiry, #95 Linux private mode, #9 wake
   checks, #121 old-session test, #29 Windows service (PR #242 open), #91
   encoder timing, #122 setup script check,

@@ -352,7 +352,10 @@ class SessionActivity : Activity() {
                 }
             }
 
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                // #174: a tablet or foldable can change its window size; keep the video fit and the touch map right.
+                fitVideo()
+            }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 // Session stops in onDestroy; the Activity is finishing.
             }
@@ -1778,6 +1781,18 @@ class SessionActivity : Activity() {
 
     private fun setupFilesSheet() {
         filesSheet = findViewById(R.id.filesSheet)
+        // #174: on a large screen the Files sheet stops at 520 dp and stays centred.
+        val sheet = filesSheet
+        if (sheet != null) {
+            val sw = resources.configuration.screenWidthDp
+            val w = WindowUi.filesWidthDp(sw)
+            if (w < sw) {
+                val lp = sheet.layoutParams as FrameLayout.LayoutParams
+                lp.width = (w * resources.displayMetrics.density).roundToInt()
+                lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                sheet.layoutParams = lp
+            }
+        }
         filesScrim = findViewById(R.id.filesScrim)
         filesScrim?.setOnClickListener { closeFilesSheet() }
         findViewById<Button>(R.id.filesCloseButton).setOnClickListener { closeFilesSheet() }
