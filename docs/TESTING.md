@@ -498,6 +498,41 @@ Record the date, phone and what you saw.
 | Old host | Connect to an old host without the `0x20` flag. Expect the phone to keep H.264 or HEVC as before and no error. | |
 | Next connection | Reconnect to the same laptop. Expect H.264 from the start, with no HEVC attempt. | |
 
+## Android 15 real phone checklist (#90)
+
+Run on a real Android 15 phone with the debug APK and a Windows laptop. Record
+the date, phone, Android build and what you saw. No Android 15 phone has run
+this yet; the table is empty on purpose.
+
+| Check | How | Result |
+|---|---|---|
+| Install and start | Install the debug APK on Android 15. Start the app. Expect no crash and the main screen. | |
+| Direct session | Connect to the laptop from the main screen. Expect video, touch and keys to work. Expect no foreground-service error in `logcat` (look for `ForegroundServiceStartNotAllowedException` or `RemoteService`). | |
+| Session after a wake | Put the app in the background, wake the laptop from the phone, then open the session. Expect the session to start and the service to stay up. | |
+| Long session (over 10 min) | Keep a session open for more than 10 minutes with the screen changing. Expect video to keep moving and no service stop or ANR. Android 15 `dataSync` time limits must not end the session. | |
+| Edge-to-edge (#175) | Look at the main screen, QR scan screen and session screen. Expect no content under the status bar, navigation bar or camera cutout. Expect the video full screen and the top bar, right strip, sheets and stats line clear of the bars. | |
+| Keyboard closes on touch (#184) | While typing, tap the desktop video area. Expect the keyboard to close at once and the tap to click at the point touched. Tap `Keyboard` on the right strip. Expect the keyboard again. | |
+| Link quality chip (#200) | Look at the top bar on a normal link. Expect a `Good` chip with a filled circle. On a bad link expect `Fair` or `Poor` with its own shape. Expect the chip to hide with the top bar. | |
+| Disabled actions (#193) | Open the panel and the Tools page before the session connects. Expect Paste, Get clip, Rotate code, Power, Report, Files and Mute host dim and to take no tap. After connect expect them bright and working. | |
+| HEVC fallback | Connect to a laptop that uses HEVC. Expect video to start, or to fall back to H.264 within about 3 s with `codec switch to h264 for this phone` in the host log. | |
+
+## Host window empty states and narrow layout manual check (H3, H4)
+
+Run on Windows with `python -m remotecontrol host` (the desktop window). Record
+the date, the window size and a screenshot. The layout has not been viewed by
+the agent; no screenshot exists yet.
+
+| Check | How | Result |
+|---|---|---|
+| Healthy host | Start the host with a working capture. Open Status. Expect no Needs attention card. | |
+| Host stopped | Stop the host from the window and look at Status before it closes. Expect a row that says the host is stopped and what to do next. | |
+| No LAN address | Start the host with `--bind 127.0.0.1 --no-lan-beacon`. Expect a pairing row that says there is no LAN address or the wake helper is off. | |
+| Wake helper off | Start the host with `--no-helper`. Expect a pairing row about the wake helper. | |
+| Missing capture or encoder | Start the host where capture or encoder setup fails. Expect a settings row that names the missing item. | |
+| Host does not answer | Block or kill the host state call. Expect the notice `The host did not answer. The window tries again every second.` | |
+| 1280 px wide | Set the window to 1280 px wide. Expect two columns and the full QR size. Take a screenshot. | |
+| 1000 px wide | Set the window to the 1000 px minimum width. Expect Session and Settings to keep two columns, the QR at 160 px, and no horizontal scroll or overlap. Take a screenshot. | |
+
 ---
 ## How the numbers are measured
 

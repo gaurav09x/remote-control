@@ -39,8 +39,10 @@ Checked against the GitHub issues on 2026-12-31.
 ### Independent backlog
 - #129 view-only mode (optional Phase 1 extra), #128 single client flag,
   #127 clipboard retry, #130 relay expiry, #95 Linux private mode, #9 wake
-  checks, #121 old-session test, #30 emulator CI, #29 Windows service (PR #242
-  open), #90 Android 15, #91 encoder timing, #122 setup script check,
+  checks, #121 old-session test, #29 Windows service (PR #242 open), #91
+  encoder timing, #122 setup script check,
+  #30 emulator CI done (PR #333, first run not yet seen green), #90 Android 15
+  checklist added to TESTING.md (no Android 15 phone run yet),
   #133 macOS notes, #144 main screenshot.
 - PAKE and forward secrecy: see [ROADMAP.md](ROADMAP.md) and
   [PAKE_DESIGN.md](PAKE_DESIGN.md). Add one implementation issue when Phase 6
