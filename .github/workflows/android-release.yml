@@ -65,10 +65,27 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
+      - name: Release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python3 - > release-notes.md <<'PY'
+          import os, re, sys
+          tag = os.environ["GITHUB_REF_NAME"]
+          ver = tag[1:] if tag.startswith("v") else tag
+          text = open("CHANGELOG.md", encoding="utf-8").read().replace("\r\n", "\n")
+          m = re.search(rf"^## {re.escape(ver)} — .*?\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+          body = m.group(1) if m else ""
+          lines = [l for l in body.split("\n") if l.strip() and not l.startswith("### ")]
+          if not lines:
+              sys.exit(f"No CHANGELOG.md entry with text for {tag}")
+          print(body.strip())
+          PY
+          test -s release-notes.md
+
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: android/app/build/outputs/apk/release/app-release.apk
-          generate_release_notes: true
+          body_path: release-notes.md
           fail_on_unmatched_files: true
