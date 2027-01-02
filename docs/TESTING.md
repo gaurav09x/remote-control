@@ -546,7 +546,37 @@ needs the repository secrets `KEYSTORE_BASE64`, `RC_STORE_PASSWORD` and
 
 
 
-The Android emulator rig needs KVM and about 6 GB of free space, so it stays a
+`.github/workflows/emulator-smoke.yml` runs the Android emulator smoke test on
 
-manual job.
+a schedule (03:17 UTC daily) and by hand, not on every push (#30). It builds
+
+the debug APK, boots an API 30 x86_64 emulator, starts a host on the runner
+
+(`--bind 0.0.0.0 --capture synthetic --injector recording --code smokecode --duration 240`),
+
+fills the connect form through `scripts/android_ui_connect.py`, and passes when
+
+`SessionActivity` opens, the host log shows `client connected`, and the app
+
+logs `first frame rendered`. It uses only the SDK tools and `scripts/android_ui_connect.py`,
+
+no third-party emulator action. The job gives about 45 minutes in total.
+
+
+
+Limits: it checks that the app connects and shows a frame, not touch, text or
+
+key input, not a hardware decoder, not audio, and not a real phone. The host
+
+capture is the synthetic pattern, so the frame content is not checked. The job
+
+has not yet been seen green on GitHub Actions; the first scheduled or manual
+
+run is the proof.
+
+
+
+The Android emulator rig (`scripts/test_env.sh`) still needs KVM and about 6 GB
+
+of free space, so the full manual rig stays a local job.
 
