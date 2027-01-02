@@ -1,5 +1,7 @@
 package com.example.remotecontrol
 
+import kotlin.math.abs
+
 /** Connection state shown in the session top bar. */
 enum class SessionPill { CONNECTING, CONNECTED, RECONNECTING, OFFLINE }
 
@@ -166,6 +168,20 @@ object SessionUi {
         accum <= -stepPx -> -1
         else -> 0
     }
+
+    /** Zoom limits for the session video (#193). */
+    const val MIN_ZOOM = 0.8f
+    const val MAX_ZOOM = 4f
+
+    /** True when Zoom out can still zoom out (#193): disabled at 80%. */
+    fun zoomOutEnabled(zoom: Float): Boolean = zoom > MIN_ZOOM + 0.001f
+
+    /** True when Zoom in can still zoom in (#193): disabled at 400%. */
+    fun zoomInEnabled(zoom: Float): Boolean = zoom < MAX_ZOOM - 0.001f
+
+    /** True when the reset-zoom label can do something (#193). */
+    fun zoomResetEnabled(zoom: Float, panX: Float, panY: Float): Boolean =
+        abs(zoom - 1f) > 0.001f || abs(panX) > 0.5f || abs(panY) > 0.5f
 
     /** True when a new touch on the desktop must close the phone keyboard (#184). */
     fun hideTypingOnTouch(typingOn: Boolean, actionMasked: Int): Boolean =

@@ -236,8 +236,8 @@ class SessionActivity : Activity() {
     }
 
     companion object {
-        private const val MIN_ZOOM = 0.8f
-        private const val MAX_ZOOM = 4f
+        private const val MIN_ZOOM = SessionUi.MIN_ZOOM
+        private const val MAX_ZOOM = SessionUi.MAX_ZOOM
         private const val ZOOM_STEP = 1.25f
         private const val HIDE_OVERLAYS_MS = 4000L
         private const val REVEAL_EDGE_PX = 40f
@@ -492,6 +492,7 @@ class SessionActivity : Activity() {
         }
         updateAutoLockLabel()
         updateQualityLabel()
+        updateActionStates()
         findViewById<Button>(R.id.reportButton).setOnClickListener {
             val report = session.connectionReport() +
                 if (fullStats.isNotEmpty()) "\n\n" + fullStats else ""
@@ -867,6 +868,55 @@ class SessionActivity : Activity() {
         updatePanelQualitySelection()
     }
 
+    /** #193: disable actions that cannot work, with a reason in the content description. */
+    private fun updateActionStates() {
+        val needConn = intArrayOf(
+            R.id.pasteButton, R.id.getClipboardButton, R.id.rotateCodeButton,
+            R.id.powerButton, R.id.shareScreenButton, R.id.panelMuteButton,
+            R.id.filesButton, R.id.reportButton,
+            R.id.panelQualityLow, R.id.panelQualityMed, R.id.panelQualityHigh,
+            R.id.panelFps20, R.id.panelFps30, R.id.panelFps60,
+            R.id.panelResNative, R.id.panelRes1080, R.id.panelRes720,
+        )
+        for (id in needConn) {
+            val view = findViewById<TextView>(id) ?: continue
+            val label = view.contentDescription?.toString()?.substringBefore(" (")
+                ?: view.text?.toString() ?: ""
+            setActionEnabled(view, connected, getString(R.string.cd_needs_connection, label))
+        }
+        val out = findViewById<View>(R.id.panelZoomOutButton)
+        val inBtn = findViewById<View>(R.id.panelZoomInButton)
+        if (out != null) {
+            setActionEnabled(
+                out, SessionUi.zoomOutEnabled(zoom),
+                getString(R.string.cd_zoom_out_off, out.contentDescription?.toString()?.substringBefore(" (") ?: ""),
+            )
+        }
+        if (inBtn != null) {
+            setActionEnabled(
+                inBtn, SessionUi.zoomInEnabled(zoom),
+                getString(R.string.cd_zoom_in_off, inBtn.contentDescription?.toString()?.substringBefore(" (") ?: ""),
+            )
+        }
+        val resetOn = SessionUi.zoomResetEnabled(zoom, panX, panY)
+        panelZoomText.alpha = if (resetOn) 1f else 0.5f
+        panelZoomText.isEnabled = resetOn
+        panelZoomText.contentDescription = if (resetOn) null
+        else getString(R.string.cd_zoom_reset_off, getString(R.string.zoom_percent, (zoom * 100).roundToInt()))
+    }
+
+    /** Set the enabled state and dim the view when it is off (#193). */
+    private fun setActionEnabled(view: View, on: Boolean, offReason: String) {
+        if (view.getTag(R.id.action_base_alpha) == null) {
+            view.setTag(R.id.action_base_alpha, view.alpha)
+        }
+        val baseAlpha = view.getTag(R.id.action_base_alpha) as Float
+        val label = view.contentDescription?.toString()?.substringBefore(" (") ?: ""
+        view.isEnabled = on
+        view.alpha = if (on) baseAlpha else baseAlpha * 0.4f
+        view.contentDescription = if (on) label.ifEmpty { null } else offReason
+    }
+
     /** Link indicator in the top bar: word and shape from `summarizeConnection` (#200). */
     private fun updateLinkQuality() {
         val view = linkQuality ?: return
@@ -1088,6 +1138,7 @@ class SessionActivity : Activity() {
                 showConnect(getString(R.string.connect_phase_waiting))
                 updatePathLabel()
                 updateQualityLabel()
+                updateActionStates()
                 showControls()
             }
         }
@@ -1305,6 +1356,7 @@ class SessionActivity : Activity() {
                 if (destroyed) return@post
                 connected = false
                 updatePointer()
+                updateActionStates()
                 if (retryable) scheduleReconnect(message) else stopAutoRetry(message)
             }
         }
@@ -1359,6 +1411,7 @@ class SessionActivity : Activity() {
         connected = false
         cursorVisible = false
         updatePointer()
+        updateActionStates()
         try {
             session.stop()
         } catch (_: Exception) {
@@ -2077,6 +2130,7 @@ class SessionActivity : Activity() {
         panY = focusY - fy * newH - (ch - newH) / 2f
         clampPan()
         updateVideoLayout()
+        updateActionStates()
     }
 
     /** Place the cursor arrow: at the finger pointer in Virtual mouse mode, else at the last T_CURSOR echo (#262, D3). */

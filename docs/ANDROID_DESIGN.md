@@ -253,6 +253,25 @@ The session top bar has a `linkQuality` chip. `RemoteSession.linkSummary()` call
 word and the shape carry the level on their own (#199). The chip updates in
 `onStats`, at the same rate as `statsText`, and hides with the top bar.
 
+## Disabled actions (#193)
+
+`SessionActivity.updateActionStates()` sets `isEnabled` and dims each control
+that cannot work in the current state (alpha 0.4 on its base alpha). The off
+state also puts the reason in the content description, e.g. `Paste clipboard
+text to laptop (connect first)` or `Zoom out (at minimum zoom)`. The rules that
+need no Android view are in `SessionUi`: `zoomOutEnabled()`, `zoomInEnabled()`
+and `zoomResetEnabled()`.
+
+- Connection needed: Paste, Get clip, Rotate code, Power, Share screen, Mute
+  host, Files, Report, the Quality and FPS presets and the resolution buttons.
+- Zoom out is off at 80% (`SessionUi.MIN_ZOOM`), Zoom in is off at 400%
+  (`SessionUi.MAX_ZOOM`), and the zoom label (reset) is off at 100% with no pan.
+- The state is set after layout, on connect, on a connection error, on
+  reconnect, and after a zoom or pan change. Rotation rebuilds the view, so the
+  first set after layout covers it.
+- Send with an empty text box: this app has no Send button. Keys go to the
+  laptop as you type in `typingField`.
+
 ## Codec fallback (PR 4)
 
 - HELLO lists H.265 only when the phone has a hardware HEVC decoder (API 29+,

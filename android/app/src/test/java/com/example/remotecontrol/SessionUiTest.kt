@@ -357,4 +357,24 @@ class SessionUiTest {
         assertFalse(SessionUi.hideTypingOnTouch(true, 2))
         assertFalse(SessionUi.hideTypingOnTouch(false, 0))
     }
+
+    @Test
+    fun zoomButtonsDisableAtLimits() {
+        // #193: Zoom out is off at 80% and Zoom in is off at 400%.
+        assertFalse(SessionUi.zoomOutEnabled(SessionUi.MIN_ZOOM))
+        assertTrue(SessionUi.zoomOutEnabled(1f))
+        assertFalse(SessionUi.zoomInEnabled(SessionUi.MAX_ZOOM))
+        assertTrue(SessionUi.zoomInEnabled(1f))
+        assertTrue(SessionUi.zoomInEnabled(3.9f))
+        assertFalse(SessionUi.zoomInEnabled(3.9995f))
+    }
+
+    @Test
+    fun zoomResetNeedsZoomOrPan() {
+        // #193: the 100% label is off when the view is not zoomed and not panned.
+        assertFalse(SessionUi.zoomResetEnabled(1f, 0f, 0f))
+        assertTrue(SessionUi.zoomResetEnabled(1.25f, 0f, 0f))
+        assertTrue(SessionUi.zoomResetEnabled(1f, 30f, 0f))
+        assertTrue(SessionUi.zoomResetEnabled(1f, 0f, -30f))
+    }
 }
