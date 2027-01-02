@@ -17,6 +17,9 @@ jobs:
     name: Android emulator smoke
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      ANDROID_USER_HOME: /home/runner/.android
+      ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - uses: actions/checkout@v5
 
@@ -58,9 +61,18 @@ jobs:
 
       - name: Create AVD
         run: |
-          mkdir -p "$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n rc -k "system-images;android-30;default;x86_64" --device "pixel_2" --force
-          cfg="$HOME/.android/avd/rc.avd/config.ini"
+          echo "--- avdmanager list avd ---"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd
+          echo "--- rc.avd folder ---"
+          ls -la "$ANDROID_AVD_HOME/rc.avd" || true
+          cfg="$ANDROID_AVD_HOME/rc.avd/config.ini"
+          if [ ! -f "$cfg" ]; then
+            echo "config.ini not found at $cfg"
+            find /home/runner "$ANDROID_HOME" -name "*.ini" -path "*rc.avd*" 2>/dev/null || true
+            exit 1
+          fi
           cat >> "$cfg" <<CONF
           hw.ramSize=2048M
           hw.cpu.ncore=2
@@ -137,4 +149,9 @@ jobs:
         run: |
           echo "--- host log ---"; tail -n 80 "$RUNNER_TEMP/host.log" 2>/dev/null || true
           echo "--- emulator log ---"; tail -n 50 "$RUNNER_TEMP/emu.log" 2>/dev/null || true
-          "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 logcat -d | tail -n 80 || true
+          adb="$ANDROID_HOME/platform-tools/adb"
+          if "$adb" devices | grep -q "emulator-5554"; then
+            timeout 20 "$adb" -s emulator-5554 logcat -d | tail -n 80 || true
+          else
+            echo "--- no emulator-5554 device for logcat ---"
+          fi
