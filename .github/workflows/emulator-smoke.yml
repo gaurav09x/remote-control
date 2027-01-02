@@ -118,15 +118,15 @@ jobs:
             --no-lan-beacon --no-helper --no-update-check --duration 240 \
             > "$RUNNER_TEMP/host.log" 2>&1 &
           for i in $(seq 1 30); do
-            if grep -q "^PAIRING " "$RUNNER_TEMP/host.log" 2>/dev/null; then break; fi
+            if grep -q "PAIRING {" "$RUNNER_TEMP/host.log" 2>/dev/null; then break; fi
             sleep 1
           done
-          grep -q "^PAIRING " "$RUNNER_TEMP/host.log" || { echo "host did not start"; cat "$RUNNER_TEMP/host.log"; exit 1; }
+          grep -q "PAIRING {" "$RUNNER_TEMP/host.log" || { echo "host did not start"; cat "$RUNNER_TEMP/host.log"; exit 1; }
           cat "$RUNNER_TEMP/host.log"
 
       - name: Run smoke connect
         run: |
-          host_id="$(grep '^PAIRING ' "$RUNNER_TEMP/host.log" | head -1 | python -c "import json,sys; print(json.loads(sys.stdin.read().split('PAIRING ',1)[1])['host_id'])")"
+          host_id="$(grep 'PAIRING {' "$RUNNER_TEMP/host.log" | head -1 | python -c "import json,sys; print(json.loads(sys.stdin.read().split('PAIRING ',1)[1])['host_id'])")"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           python scripts/android_ui_connect.py --serial emulator-5554 \
             --host 10.0.2.2 --port 47800 --code smokecode --host-id "$host_id"
