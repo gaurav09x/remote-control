@@ -34,6 +34,20 @@ object MainForm {
     }
 }
 
+/** First-run guide rules for the main screen (#176). No Android types here. */
+object Onboarding {
+    /** Show the first-run guide only when no laptop is saved and it was not seen yet. */
+    fun showFirstRun(hasSavedLaptop: Boolean, guideSeen: Boolean): Boolean =
+        !hasSavedLaptop && !guideSeen
+
+    /** Host and port to show for a filled laptop, or null when the host is empty. */
+    fun addressEntry(host: String, portText: String): Pair<String, Int>? {
+        val h = host.trim()
+        if (h.isEmpty()) return null
+        return h to (parsePort(portText) ?: DEFAULT_HOST_PORT)
+    }
+}
+
 /** Error kinds of the main-screen form. */
 enum class FormError {
     BAD_ADDRESS_PORT,

@@ -130,8 +130,8 @@
     <string name="beacon_hostname_prefix">%1$s - </string>
     <string name="beacon_entry">%1$s%2$s (%3$s)</string>
     <string name="dlg_choose_laptop">Choose your laptop</string>
-    <string name="status_no_host_found">No laptop with this host id found on this Wi-Fi. Check the host id and try again.</string>
-    <string name="status_no_laptop">No laptop found on this Wi-Fi. Type the address and port by hand.</string>
+    <string name="status_no_host_found">No laptop with this host id found on this Wi-Fi. Check the host is running, the host id is right, and the phone is on the same Wi-Fi.</string>
+    <string name="status_no_laptop">No laptop found on this Wi-Fi. Check the host is running and the phone is on the same Wi-Fi, or type the address and port by hand.</string>
     <string name="status_bad_address_port">Enter a valid laptop address and UDP port.</string>
     <string name="status_enter_wake_addr">Enter the laptop address, or a Tailscale address, then tap Wake laptop.</string>
     <string name="status_helper_off">The wake helper is off on the laptop. Start it with: python -m remotecontrol helper</string>
@@ -242,6 +242,13 @@
     <string name="about_project">Project: https://github.com/gaurav09x/remote-control</string>
     <string name="about_button_troubleshooting">Troubleshooting</string>
     <string name="about_button_project">Project page</string>
+    <string name="action_help">Help</string>
+    <string name="cd_help">Open the connection guide</string>
+    <string name="action_show_help">Show help</string>
+    <string name="action_got_it">Got it</string>
+    <string name="laptop_summary">Laptop: %1$s · port %2$d</string>
+    <string name="onboarding_title">Connect in 3 steps</string>
+    <string name="onboarding_steps" formatted="false">1. Start the host on the laptop:\npython -m remotecontrol host --bind 0.0.0.0 --port 47800\n\n2. Tap Scan QR code, or type the laptop address, port, pairing code and host id. Find laptop on this Wi-Fi fills in the address, port and host id.\n\n3. Tap Connect. The app saves the laptop and connects automatically next time.\n\nNo laptop found? Check the host is running and the phone is on the same Wi-Fi.</string>
     <string name="help_title">Troubleshooting</string>
     <string name="help_text" formatted="false">No host found?\n- Check the laptop and the phone are on the same network.\n- Check the host agent is running on the laptop.\n- Turn off client isolation (AP isolation) on the router if it is on.\n- Restart the host agent, then search again.\n\nConnection times out or the firewall blocks it?\n- Allow the host agent on private networks in the firewall.\n- Check that no other program uses the agent port.\n- Disconnect any VPN and try again.\n\nPairing code rejected?\n- Type the code shown by the host you want to control.\n- If the code leaked, run: pairing --rotate\n\nVideo is black but input works?\n- A lock screen, another user or a secure desktop prompt can blank the captured screen. Unlock the laptop and reconnect.\n\nHost or helper stops often?\n- See host.log and helper.log in %LOCALAPPDATA%\\RemoteControl on Windows, or ~/.config/remotecontrol on Linux.\n- Keep the laptop awake on AC power and use the watchdog script from the project.\n\nWake from sleep fails?\n- Check the wake helper is running and the phone is on the same Wi-Fi.\n- Wake-on-LAN works from sleep, not from a full shutdown.\n\nWindows firewall keeps asking?\n- Allow the agent on private networks and remove old allow rules.\n\nStill stuck?\nOpen an issue with your OS versions, network details and the exact error. Do not post pairing codes.</string>
     <string name="wifi_note_short">Not on Wi-Fi</string>
