@@ -116,7 +116,7 @@ Checked against the GitHub issues on 2026-12-31.
 - [ ] Phase 4: file transfer (#138) — design note done (PR #277), pairing approval #58 (#304), protocol behind `CAP_FILE_TRANSFER` (#305), host receiver behind `--file-transfer` (#306), Android Files sheet with send picker and progress (#307), host window progress row with Cancel; real phone check open
 - [ ] Phase 5: input modes (#262) and external devices (#263) — input modes (#262) done: D1 to D7 built; external devices (#263) done: Input page device rows, external keyboard and mouse forwarding, gamepad to keys (PR #318), real phone check open
 
-- [ ] Phase 6: quick launch (#264, skipped), saved-card state (#265, PR #303), relay and PAKE — open
+- [ ] Phase 6: quick launch (#264) — design and security review done ([QUICK_LAUNCH_DESIGN.md](QUICK_LAUNCH_DESIGN.md)), question open on the issue; saved-card state (#265, PR #303); relay and PAKE — open
 
 ## Host window visual design
 
@@ -333,6 +333,7 @@ Video: `Quick Launch` with `+ Add`, and `Terminal` in Quick Actions.
   with tests and vectors. Read the allowlist in `HELLO_ACK` or a fetch
   message. Clear warning on the phone before first use.
 - Open with a question to the maintainer. This is the riskiest item.
+  Review: [QUICK_LAUNCH_DESIGN.md](QUICK_LAUNCH_DESIGN.md).
 - Wireframe: `Quick Launch` card on the home screen with app tiles (48 dp
   icon, 12 sp label) and one `+ Add` tile. `Terminal` opens a full screen with a
   black background, mono 13 sp text, a key row above the keyboard and a
