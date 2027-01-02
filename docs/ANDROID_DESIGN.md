@@ -168,6 +168,15 @@ placeholder until PR 3.
 
 **Floating mouse (PR 3).** The mouse circle on the right strip (`bg_mouse_circle`, 32 dp) is the Virtual mouse switch. A tap turns Virtual mouse on and off and the Input `Virtual mouse` switch stays in sync. When it is on, a `MouseShapeView` (`mouseShape`, 60 x 84 dp) grows in with a scale and fade animation next to the arrow cursor. It has left and right button zones on top, a wheel strip between them, and a body. The shape sits lower right of the arrow tip, flips to the left near the right edge, and stays inside the video rect. Drag the body for a relative move (same gain as the touchpad, `SessionUi.touchpadMove`), tap a left or right zone for a click, and drag the wheel strip for wheel steps (`SessionUi.wheelSteps`). Off: the shape shrinks back to the circle and the arrow hides. The position and hit-test rules live in `SessionUi.mouseShapePosition` and `SessionUi.mouseZone`. The `Show mouse buttons` switch is gone.
 
+**Edge pan (D8).** A relative virtual mouse move (touchpad or floating mouse
+body) goes through `SessionUi.padMoveWithEdgePan`. When the pointer would leave
+the visible video, the zoomed view pans just enough to keep it visible, within
+the pan limit. At 100% zoom, or on an axis with no overflow, the view does not
+move and the pointer clamps to the laptop screen edge, so 65535 reaches the last
+pixel. In touchpad mode a finger held inside an edge band repeats an 8 px step
+every 50 ms (`SessionUi.edgePanRepeat`). The full rules are in
+`docs/SCREEN_AND_POINTER.md`. Not checked on a real phone.
+
 **Live typing (PR 2).** The strip `Keyboard` button opens the phone keyboard
 at once. A hidden `TypingEditText` (`typingField`, 1 dp, no text) takes the
 input. There is no Send button and no on-screen key grid. The field sends

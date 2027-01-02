@@ -302,6 +302,13 @@ Gaps to build, one PR each:
   `Middle`. It sends MOUSE_BUTTON at the last pointer position, in direct
   touch and touchpad mode, and hides with the switch or in view-only. No
   extra button was needed.
+- D8. [done] Virtual mouse edge pan (rules in `docs/SCREEN_AND_POINTER.md`): the
+  pointer moves first, then the zoomed view pans just enough to keep it
+  visible, clamped to the pan limit (`SessionUi.padMoveWithEdgePan`). The
+  touchpad repeats a move every 50 ms while the finger holds an edge
+  (`SessionUi.edgePanRepeat`). At 100% or no overflow the pointer clamps to the
+  laptop screen edge (65535). The floating mouse drag uses the same rule. No
+  wire change. Not checked on a real phone.
 
 Tests: JVM tests in `SessionUiTest.kt` for the mode rules, relative move
 scale, scroll steps and zoom mapping. Python test for `dx` injection.

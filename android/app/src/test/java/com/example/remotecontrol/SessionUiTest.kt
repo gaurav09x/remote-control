@@ -390,4 +390,96 @@ class SessionUiTest {
         assertTrue(SessionUi.zoomResetEnabled(1f, 30f, 0f))
         assertTrue(SessionUi.zoomResetEnabled(1f, 0f, -30f))
     }
+
+    @Test
+    fun edgePanPansRightAndBottomAtZoom() {
+        // Zoom 2x: content 4000 x 2400 in a 2000 x 1200 view (max pan 1000).
+        // A move to the right edge pans the view left by about 300 px.
+        val right = SessionUi.padMoveWithEdgePan(
+            49151, 32768, 100f, 0f, 2000f, 1200f, 4000f, 2400f, 0f, 0f,
+        )
+        assertEquals(54066, right.x)
+        assertEquals(32768, right.y)
+        assertEquals(-300f, right.panX, 0.1f)
+        assertEquals(0f, right.panY, 0.1f)
+        // A move to the far bottom pans the view up by about 300 px.
+        val bottom = SessionUi.padMoveWithEdgePan(
+            32768, 49151, 0f, 100f, 2000f, 1200f, 4000f, 2400f, 0f, 0f,
+        )
+        assertEquals(32768, bottom.x)
+        assertEquals(57342, bottom.y)
+        assertEquals(0f, bottom.panX, 0.1f)
+        assertEquals(-300f, bottom.panY, 0.1f)
+        // The bottom-right corner pans on both axes.
+        val corner = SessionUi.padMoveWithEdgePan(
+            49151, 49151, 100f, 100f, 2000f, 1200f, 4000f, 2400f, 0f, 0f,
+        )
+        assertEquals(54066, corner.x)
+        assertEquals(57342, corner.y)
+        assertEquals(-300f, corner.panX, 0.1f)
+        assertEquals(-300f, corner.panY, 0.1f)
+    }
+
+    @Test
+    fun edgePanPansLeftAndTopAtZoom() {
+        // A move to the left edge pans the view right; same for the top edge.
+        val moved = SessionUi.padMoveWithEdgePan(
+            16384, 16384, -100f, -100f, 2000f, 1200f, 4000f, 2400f, 0f, 0f,
+        )
+        assertEquals(11468, moved.x)
+        assertEquals(8192, moved.y)
+        assertEquals(300f, moved.panX, 0.1f)
+        assertEquals(300f, moved.panY, 0.1f)
+    }
+
+    @Test
+    fun edgePanStopsAtPanLimit() {
+        // Pan is at its limit (-1000) and the cursor is at the right edge:
+        // the screen edge is the cursor limit, so nothing moves.
+        val moved = SessionUi.padMoveWithEdgePan(
+            65535, 32768, 100f, 0f, 2000f, 1200f, 4000f, 2400f, -1000f, 0f,
+        )
+        assertEquals(65535, moved.x)
+        assertEquals(-1000f, moved.panX, 0.001f)
+    }
+
+    @Test
+    fun edgePanAtFitHasNoPan() {
+        // At fit (content == view on both axes) the pan limit is 0. The
+        // cursor clamps to the screen edge and the view does not move.
+        val moved = SessionUi.padMoveWithEdgePan(
+            65535, 65535, 100f, 100f, 1000f, 600f, 1000f, 600f, 0f, 0f,
+        )
+        assertEquals(65535, moved.x)
+        assertEquals(65535, moved.y)
+        assertEquals(0f, moved.panX, 0.001f)
+        assertEquals(0f, moved.panY, 0.001f)
+        // A bad size returns the input unchanged.
+        val bad = SessionUi.padMoveWithEdgePan(
+            100, 200, 10f, 10f, 0f, 600f, 1000f, 600f, 0f, 0f,
+        )
+        assertEquals(100, bad.x)
+        assertEquals(200, bad.y)
+    }
+
+    @Test
+    fun edgePanRepeatStepsWithGainOne() {
+        // One repeat step of 8 px moves the cursor 8 px worth of the view
+        // (gain 1) and pans just enough to keep the cursor visible.
+        val moved = SessionUi.edgePanRepeat(
+            65000, 32768, 1, 0, 8f, 2000f, 1200f, 4000f, 2400f, 0f, 0f,
+        )
+        assertEquals(65262, moved.x)
+        assertEquals(32768, moved.y)
+        assertEquals(-983.3f, moved.panX, 0.1f)
+        assertEquals(0f, moved.panY, 0.1f)
+    }
+
+    @Test
+    fun resolutionPresetMatchesVideoSize() {
+        assertEquals(1, SessionUi.resolutionPreset(1920, 1080))
+        assertEquals(2, SessionUi.resolutionPreset(1280, 720))
+        assertEquals(0, SessionUi.resolutionPreset(2560, 1440))
+        assertEquals(0, SessionUi.resolutionPreset(0, 0))
+    }
 }

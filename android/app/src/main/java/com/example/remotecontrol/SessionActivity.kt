@@ -195,6 +195,31 @@ class SessionActivity : Activity() {
     private var wheelAccumX = 0f
     private var wheelAccumY = 0f
     private var lastWheelX = 0f
+    // StarDesk-style edge-pan: while a finger stays at the touchpad edge, the
+    // cursor keeps moving that way and the zoomed video pans with it.
+    private var edgeDirX = 0
+    private var edgeDirY = 0
+    private val edgePanRunnable = object : Runnable {
+        override fun run() {
+            if (!touchpadMode || !connected || viewOnly || (edgeDirX == 0 && edgeDirY == 0)) return
+            val r = SessionUi.edgePanRepeat(
+                padX, padY, edgeDirX, edgeDirY, SessionUi.EDGE_PAN_STEP_PX,
+                videoContainer.width.toFloat(), videoContainer.height.toFloat(),
+                (baseFitW * zoom).coerceAtLeast(1f), (baseFitH * zoom).coerceAtLeast(1f),
+                panX, panY,
+            )
+            padX = r.x
+            padY = r.y
+            if (r.panX != panX || r.panY != panY) {
+                panX = r.panX
+                panY = r.panY
+                updateVideoLayout()
+            }
+            session.sendMouseMove(padX, padY)
+            updatePointer()
+            mainHandler.postDelayed(this, SessionUi.EDGE_PAN_REPEAT_MS)
+        }
+    }
     private var lastWheelY = 0f
     private var startDist = 0f
     private var startMidX = 0f
@@ -683,12 +708,19 @@ class SessionActivity : Activity() {
         shape.onZoneMove = { zone, dx, dy ->
             if (connected && !viewOnly) when (zone) {
                 SessionUi.MouseZone.BODY -> {
-                    val (nx, ny) = SessionUi.touchpadMove(
+                    val moved = SessionUi.padMoveWithEdgePan(
                         padX, padY, dx, dy,
-                        surfaceView.width.toFloat(), surfaceView.height.toFloat(),
+                        videoContainer.width.toFloat(), videoContainer.height.toFloat(),
+                        (baseFitW * zoom).coerceAtLeast(1f), (baseFitH * zoom).coerceAtLeast(1f),
+                        panX, panY,
                     )
-                    padX = nx
-                    padY = ny
+                    padX = moved.x
+                    padY = moved.y
+                    if (moved.panX != panX || moved.panY != panY) {
+                        panX = moved.panX
+                        panY = moved.panY
+                        updateVideoLayout()
+                    }
                     session.sendMouseMove(padX, padY)
                     updatePointer()
                     updateMouseShape()
@@ -1700,11 +1732,7 @@ class SessionActivity : Activity() {
 
     private fun updatePanelResolutionSelection() {
         val ids = intArrayOf(R.id.panelResNative, R.id.panelRes1080, R.id.panelRes720)
-        val selected = when {
-            videoW == 1920 && videoH == 1080 -> 1
-            videoW == 1280 && videoH == 720 -> 2
-            else -> 0
-        }
+        val selected = SessionUi.resolutionPreset(videoW, videoH)
         ids.forEachIndexed { i, id -> styleChoiceButton(findViewById<Button>(id), i == selected) }
     }
 
@@ -2416,6 +2444,7 @@ class SessionActivity : Activity() {
                     dragging = false
                 }
                 revealPending = false
+                stopEdgePan()
                 // A third finger is no longer a two-finger tap.
                 if (event.pointerCount > 2) padTwoTap = false
                 multiTouch = true
@@ -2463,14 +2492,41 @@ class SessionActivity : Activity() {
                             session.sendMouseButton(MOUSE_LEFT, true, padX, padY)
                         }
                     }
-                    val (nx, ny) = SessionUi.touchpadMove(
+                    val moved = SessionUi.padMoveWithEdgePan(
                         padX, padY, dx, dy,
-                        surfaceView.width.toFloat(), surfaceView.height.toFloat(),
+                        videoContainer.width.toFloat(), videoContainer.height.toFloat(),
+                        (baseFitW * zoom).coerceAtLeast(1f), (baseFitH * zoom).coerceAtLeast(1f),
+                        panX, panY,
                     )
-                    padX = nx
-                    padY = ny
+                    padX = moved.x
+                    padY = moved.y
+                    if (moved.panX != panX || moved.panY != panY) {
+                        panX = moved.panX
+                        panY = moved.panY
+                        updateVideoLayout()
+                    }
                     session.sendMouseMove(padX, padY)
                     updatePointer()
+                    // Edge repeat: finger inside an edge band of the view.
+                    val cw = videoContainer.width.toFloat()
+                    val ch = videoContainer.height.toFloat()
+                    val fx = event.x + videoLeft()
+                    val fy = event.y + videoTop()
+                    val band = touchSlop
+                    edgeDirX = when {
+                        event.x >= 0f && fx <= band -> -1
+                        event.x < surfaceView.width && fx >= cw - band -> 1
+                        else -> 0
+                    }
+                    edgeDirY = when {
+                        event.y >= 0f && fy <= band -> -1
+                        event.y < surfaceView.height && fy >= ch - band -> 1
+                        else -> 0
+                    }
+                    mainHandler.removeCallbacks(edgePanRunnable)
+                    if (edgeDirX != 0 || edgeDirY != 0) {
+                        mainHandler.postDelayed(edgePanRunnable, SessionUi.EDGE_PAN_REPEAT_MS)
+                    }
                 }
             }
             MotionEvent.ACTION_POINTER_UP -> {
@@ -2482,6 +2538,7 @@ class SessionActivity : Activity() {
                 gestureMode = MODE_NONE
             }
             MotionEvent.ACTION_UP -> {
+                stopEdgePan()
                 if (revealPending) {
                     revealPending = false
                     if (movedDist < touchSlop) {
@@ -2505,6 +2562,7 @@ class SessionActivity : Activity() {
                 gestureMode = MODE_NONE
             }
             MotionEvent.ACTION_CANCEL -> {
+                stopEdgePan()
                 if (dragging) {
                     session.sendMouseButton(MOUSE_LEFT, false, padX, padY)
                 }
@@ -2515,6 +2573,12 @@ class SessionActivity : Activity() {
                 gestureMode = MODE_NONE
             }
         }
+    }
+
+    private fun stopEdgePan() {
+        edgeDirX = 0
+        edgeDirY = 0
+        mainHandler.removeCallbacks(edgePanRunnable)
     }
 
     private fun handleTwoFingerMove(event: MotionEvent) {
@@ -2603,6 +2667,7 @@ class SessionActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         destroyed = true
+        stopEdgePan()
         mainHandler.removeCallbacksAndMessages(null)
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

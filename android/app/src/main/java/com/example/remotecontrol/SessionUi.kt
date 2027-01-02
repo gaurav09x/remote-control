@@ -162,6 +162,90 @@ object SessionUi {
         return nx to ny
     }
 
+    /** Cursor and view pan after a touchpad move with the edge-pan rule. */
+    data class PadMove(val x: Int, val y: Int, val panX: Float, val panY: Float)
+
+    /** Repeat interval while the finger stays on the touchpad edge (ms). */
+    const val EDGE_PAN_REPEAT_MS = 50L
+
+    /** Cursor step for one edge-pan repeat, in view pixels. */
+    const val EDGE_PAN_STEP_PX = 8f
+
+    /**
+     * Touchpad move with edge-pan. The move goes to the cursor first
+     * ([touchpadMove]). When the cursor lands outside the visible video, the
+     * view pans just enough to bring it back in, clamped to the pan limit
+     * `(content - view) / 2` per axis. At the limit the video edge sits on the
+     * screen edge, so the cursor clamps to the laptop screen edge instead.
+     * [viewW]/[viewH] is the container size, [contentW]/[contentH] the zoomed
+     * video size, [panX]/[panY] the current pan.
+     */
+    fun padMoveWithEdgePan(
+        x: Int,
+        y: Int,
+        dxPx: Float,
+        dyPx: Float,
+        viewW: Float,
+        viewH: Float,
+        contentW: Float,
+        contentH: Float,
+        panX: Float,
+        panY: Float,
+        gain: Float = TOUCHPAD_GAIN,
+    ): PadMove {
+        if (viewW <= 0f || viewH <= 0f || contentW <= 0f || contentH <= 0f) {
+            return PadMove(x, y, panX, panY)
+        }
+        val (nx, ny) = touchpadMove(x, y, dxPx, dyPx, contentW, contentH, gain)
+        val px = edgePanAxis(nx, panX, viewW, contentW)
+        val py = edgePanAxis(ny, panY, viewH, contentH)
+        return PadMove(px.first, py.first, px.second, py.second)
+    }
+
+    /** One axis of the edge-pan rule: cursor value and new pan. */
+    private fun edgePanAxis(n: Int, pan: Float, view: Float, content: Float): Pair<Int, Float> {
+        val maxPan = ((content - view) / 2f).coerceAtLeast(0f)
+        val cursor = n / 65535f * content
+        val base = (view - content) / 2f
+        // Pan range that keeps the cursor inside the visible view.
+        val lo = (-base - cursor).coerceAtLeast(-maxPan)
+        val hi = (view - base - cursor).coerceAtMost(maxPan)
+        val newPan = if (lo <= hi) pan.coerceIn(lo, hi) else pan.coerceIn(-maxPan, maxPan)
+        val left = base + newPan
+        val screen = (left + cursor).coerceIn(0f, view)
+        val out = ((screen - left) / content * 65535f).toInt().coerceIn(0, 65535)
+        return out to newPan
+    }
+
+    /**
+     * One repeat step while the finger stays on the touchpad edge. [dirX] and
+     * [dirY] are -1, 0 or 1. The cursor moves [stepPx] in that direction and
+     * the view pans with the same edge-pan rule.
+     */
+    fun edgePanRepeat(
+        x: Int,
+        y: Int,
+        dirX: Int,
+        dirY: Int,
+        stepPx: Float,
+        viewW: Float,
+        viewH: Float,
+        contentW: Float,
+        contentH: Float,
+        panX: Float,
+        panY: Float,
+    ): PadMove = padMoveWithEdgePan(
+        x, y, dirX * stepPx, dirY * stepPx,
+        viewW, viewH, contentW, contentH, panX, panY, gain = 1f,
+    )
+
+    /** Resolution preset index for the video size: 1080p -> 1, 720p -> 2, else 0 (native). */
+    fun resolutionPreset(videoW: Int, videoH: Int): Int = when {
+        videoW == 1920 && videoH == 1080 -> 1
+        videoW == 1280 && videoH == 720 -> 2
+        else -> 0
+    }
+
     /** Wheel step for the current scroll sum: -1, 0 or 1. */
     fun wheelStep(accum: Float, stepPx: Float = WHEEL_STEP_PX): Int = when {
         accum >= stepPx -> 1
