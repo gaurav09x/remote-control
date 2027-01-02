@@ -897,7 +897,16 @@ class Host:
         pid = raw.hex()
         now = time.monotonic()
         with self._approval_lock:
+            if pid not in self._approved_phones and self.cfg.pairing_path:
+                # `pairing --approve` writes the file while the host runs.
+                # Reload it so the waiting phone can connect on its next HELLO.
+                self._approved_phones |= set(
+                    read_approved_phones(self.cfg.pairing_path)
+                )
             if pid in self._approved_phones:
+                p = self._pending_approval
+                if p is not None and p["phone_id"] == pid:
+                    self._pending_approval = None
                 return True
             if pid == self._denied_phone:
                 reason = REJECT_BAD_CODE

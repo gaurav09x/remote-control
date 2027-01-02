@@ -7,6 +7,10 @@
 - **Main screen screenshot (#144):** `docs/images/saved-laptops.png` shows the main screen with a saved laptop card, and the README shows it under the session screenshot. Docs only. No code change.
 
 ### Fixed
+- **Pairing approval from the command line:** `pairing --approve` now reaches a running host. Before, the host read the approved list only at start, so the waiting phone timed out even after the command printed success. The host reloads the list from `pairing.json` when a new phone says hello. 1 new test in `test_pairing.py`; test counts 400 Python.
+- **Keys button crash in a session:** tapping the Keys strip in a session crashed the app with `ClassCastException` (the keyboard manager came from the wrong system service constant). The strip now opens the phone keyboard. Found on a Xiaomi Mi A1 (Android 13).
+- **Main screen after a session:** the main screen stayed landscape after a session ended on a phone with auto-rotate on. The main screen is now fixed to portrait, like the QR scan screen.
+- **Missing spaces in labels:** leading spaces were dropped from string resources, so the saved laptop list showed `192.168.1.9(last used)`, the share screen dialog showed `1280x720(main)` with the tick, and the clipboard cut note missed its space. The strings now keep their spaces.
 
 ## 0.9.0 — 2027-01-02
 

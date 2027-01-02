@@ -1580,7 +1580,7 @@ class SessionActivity : Activity() {
         typingField?.requestFocus()
         // Post: the field needs focus before the keyboard can open.
         mainHandler.post {
-            val imm = getSystemService(Context.INPUT_SERVICE) as InputMethodManager
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
             typingField?.let { imm.showSoftInput(it, InputMethodManager.SHOW_IMPLICIT) }
         }
         sideStrip?.findViewById<View>(R.id.stripKeyboardButton)?.isSelected = true
@@ -1591,7 +1591,7 @@ class SessionActivity : Activity() {
     private fun hideTyping() {
         typingOn = false
         val field = typingField ?: return
-        val imm = getSystemService(Context.INPUT_SERVICE) as InputMethodManager
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(field.windowToken, 0)
         field.setText("")
         field.clearFocus()

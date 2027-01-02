@@ -99,7 +99,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 | `test_security.py` | 4 | 128-bit base32 pairing token, PBKDF2 >= 600k rounds and token sensitivity, host strong token by default, failed-pairing IP lockout |
 
-| `test_pairing.py` | 23 | Saved pairing create/reuse/rotate, corrupt file, host survives client close and applies rotation, explicit code ignores the file, saved `helper_port` kept on rotate, DPAPI format with a fake protector, old plain file still reads, bad blob rejected, real Windows DPAPI roundtrip (#125), host.log path next to pairing.json, 5 MB rotation with one old file, pairing code hidden in the log, and a host CLI run that writes the log (#190), plus pairing approval (#58): the phone id in HELLO, stored approved ids that survive a code rotation, an unknown phone that waits and connects after approval, an approved phone with no prompt, an old phone without an id, a denied phone, and a phone refused after the timeout |
+| `test_pairing.py` | 24 | Saved pairing create/reuse/rotate, corrupt file, host survives client close and applies rotation, explicit code ignores the file, saved `helper_port` kept on rotate, DPAPI format with a fake protector, old plain file still reads, bad blob rejected, real Windows DPAPI roundtrip (#125), host.log path next to pairing.json, 5 MB rotation with one old file, pairing code hidden in the log, and a host CLI run that writes the log (#190), plus pairing approval (#58): the phone id in HELLO, stored approved ids that survive a code rotation, an unknown phone that waits and connects after approval, an approved phone with no prompt, an id approved from the file reaching a running host, an old phone without an id, a denied phone, and a phone refused after the timeout |
 
 | `test_features_060.py` | 8 | Encoder auto selection and fallback, quality preset changes fps and bitrate, instance lock, keep-awake, LAN beacon |
 
@@ -136,7 +136,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 | `test_pacer.py` | 3 | Video pacer: bad inputs and one datagram send at once, a frame is spread within 25 % of the frame period and small gaps use batches with a 1 ms wait, datagrams go out in order with a wait only between batches |
 | `test_window.py` | 18 | Desktop host window: code and host id format, long pairing token fits the minimum width, quality names, QR rows, state payload with the real port, D1 to D5 page HTML, bridge actions (rotate, copy, end session, pause, restart, stop), close-to-tray semantics, tray menu items with and without a window, start-at-login shortcut check, window failure line in host.log, file receive progress row (percent and clamp) and the cancel transfer bridge action (#138), the empty and error states for a stopped host, no LAN address, wake helper off and a missing capture source or screen size (H3), and the narrow layout: QR 160 px under 1120 px with two columns kept down to 1000 px (H4) |
 
-Total: 399 tests. One test skips on Windows (the non-Windows injector guard).
+Total: 400 tests. One test skips on Windows (the non-Windows injector guard).
 
 
 ### End-to-end tests over real loopback UDP
