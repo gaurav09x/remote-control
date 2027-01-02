@@ -166,6 +166,7 @@ from .protocol import (
     unpack_private,
     unpack_stats,
 )
+from .qr import lan_ipv4, lan_ipv6
 from .relay import encode_control, parse_control
 from .stats import SampleSet
 
@@ -283,6 +284,23 @@ def _jank_cause(capture: dict, encode: dict, fps: int) -> str:
     if encode.get("n") and encode["p99"] > worst:
         worst, cause = encode["p99"], "encode"
     return cause
+
+
+def advertise_host(bind: str, bound: str) -> str:
+    """Host text for pairing: the bound address, or the laptop LAN address
+    when the host listens on all interfaces.
+
+    A wildcard bind (0.0.0.0 or ::) gives [::] or 0.0.0.0 as the socket name.
+    A phone cannot connect to that, so show the LAN address instead, the same
+    one the QR code uses. A specific bind address stays as it is.
+    """
+    b = (bind or "").strip().strip("[]")
+    h = str(bound or "").strip().strip("[]")
+    if h not in ("", "0.0.0.0", "::"):
+        return h
+    if b == "::":
+        return lan_ipv6() or lan_ipv4()
+    return lan_ipv4()
 
 
 @dataclass
@@ -436,6 +454,10 @@ class Host:
         self.capture: CaptureSource = create_capture(
             self.cfg.capture, self.cfg.width, self.cfg.height, self.cfg.monitor
         )
+        # The screen source itself, before any size wrapper. A capture size
+        # change keeps this source open: a second DXGI camera on the same
+        # output crashes the host (#259).
+        self._base_capture: CaptureSource = self.capture
         self.width = self.capture.width
         self.height = self.capture.height
         self.encoder = H264Encoder(
@@ -644,15 +666,19 @@ class Host:
         except OSError:
             pass
         self.encoder.close()
-        if self.capture is not None:
+        if self.capture is not None and self.capture is not self._base_capture:
             self.capture.close()
+        if self._base_capture is not None:
+            self._base_capture.close()
         self.injector.close()
 
     def pairing_info(self) -> dict:
         return {
             "code": self.code,
             "host_id": self.host_id.hex(),
-            "address": format_hostport(self.address[0], self.address[1]),
+            "address": format_hostport(
+                advertise_host(self.cfg.bind, self.address[0]), self.address[1]
+            ),
             "screen": f"{self.width}x{self.height}@{self.cfg.fps}",
             "encoder": self.encoder.name,
             "mac": (self.cfg.mac or lan_mac()).lower(),
@@ -897,7 +923,16 @@ class Host:
         pid = raw.hex()
         now = time.monotonic()
         with self._approval_lock:
+            if pid not in self._approved_phones and self.cfg.pairing_path:
+                # `pairing --approve` writes the file while the host runs.
+                # Reload it so the waiting phone can connect on its next HELLO.
+                self._approved_phones |= set(
+                    read_approved_phones(self.cfg.pairing_path)
+                )
             if pid in self._approved_phones:
+                p = self._pending_approval
+                if p is not None and p["phone_id"] == pid:
+                    self._pending_approval = None
                 return True
             if pid == self._denied_phone:
                 reason = REJECT_BAD_CODE
@@ -1617,9 +1652,15 @@ class Host:
         self._prep_raw = None
         self._prep_frame = None
         old, self.capture = self.capture, None
-        if old is not None:
+        old_base, self._base_capture = self._base_capture, None
+        if old is not None and old is not old_base:
             try:
                 old.close()
+            except Exception:
+                pass
+        if old_base is not None:
+            try:
+                old_base.close()
             except Exception:
                 pass
         candidates = [
@@ -1637,13 +1678,8 @@ class Host:
                     cap = create_capture(backend, self.width, self.height, monitor)
                 except Exception:
                     continue
-                if cap.width != self.width or cap.height != self.height:
-                    try:
-                        cap.close()
-                    except Exception:
-                        pass
-                    continue
-                self.capture = cap
+                self._base_capture = cap
+                self.capture = scale_capture(cap, self.width, self.height)
                 if self.cfg.verbose:
                     print(
                         f"[host] capture restarted with {backend} monitor {monitor}",
@@ -1852,6 +1888,7 @@ class Host:
             self._send_monitors_result()
             return
         old_cap, old_enc, old_inj = self.capture, self.encoder, self.injector
+        old_base = self._base_capture
         try:
             new_enc = H264Encoder(
                 new_cap.width, new_cap.height, self.cfg.fps, self._bitrate,
@@ -1872,6 +1909,7 @@ class Host:
         # frame of the old size in the queue.
         with self._pipeline_lock:
             self.capture, self.encoder = new_cap, new_enc
+            self._base_capture = new_cap
             self.width, self.height = new_cap.width, new_cap.height
             self._monitor = index
             self._last_frame = None
@@ -1882,7 +1920,10 @@ class Host:
             self.injector = new_inj
             old_inj.close()
         old_enc.close()
-        old_cap.close()
+        if old_base is not new_cap:
+            old_base.close()
+        if old_cap is not old_base:
+            old_cap.close()
         with self._keyframe_lock:
             self._keyframe_wanted = True
         if self.cfg.verbose:
@@ -1906,9 +1947,10 @@ class Host:
         else:
             want_w, want_h = width, height
         try:
-            base_cap = create_capture(
-                self.cfg.capture, self.cfg.width, self.cfg.height, self._monitor
-            )
+            # Reuse the open screen source and only wrap it in a new size.
+            # Opening a second DXGI camera on the same output crashes the
+            # host, and the old wrapper must not close the shared source.
+            base_cap = self._base_capture
             if want_w is None:
                 want_w, want_h = base_cap.width, base_cap.height
             new_cap = scale_capture(base_cap, want_w, want_h)
@@ -1920,7 +1962,7 @@ class Host:
                 pack_capture_size_result(self.width, self.height, CAPTURE_SIZE_BAD),
             )
             return
-        old_cap, old_enc, old_inj = self.capture, self.encoder, self.injector
+        old_enc, old_inj = self.encoder, self.injector
         try:
             new_enc = H264Encoder(
                 new_cap.width, new_cap.height, self.cfg.fps, self._bitrate,
@@ -1931,7 +1973,6 @@ class Host:
                 new_cap.left, new_cap.top,
             )
         except Exception as exc:
-            new_cap.close()
             if self.cfg.verbose:
                 print(f"[host] capture size change failed: {exc!r}", flush=True)
             self._send_control(
@@ -1948,7 +1989,6 @@ class Host:
             self.injector = new_inj
             old_inj.close()
         old_enc.close()
-        old_cap.close()
         with self._keyframe_lock:
             self._keyframe_wanted = True
         if self.cfg.verbose:

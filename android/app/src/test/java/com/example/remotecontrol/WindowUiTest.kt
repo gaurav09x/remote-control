@@ -23,6 +23,16 @@ class WindowUiTest {
     }
 
     @Test
+    fun formWidthCapsOnLargeScreens() {
+        // Phone: the form takes the full width.
+        assertEquals(360, WindowUi.formWidthDp(360))
+        assertEquals(560, WindowUi.formWidthDp(560))
+        // Tablet and unfolded foldable: the form stops growing at 560 dp (#174).
+        assertEquals(560, WindowUi.formWidthDp(800))
+        assertEquals(560, WindowUi.formWidthDp(1280))
+    }
+
+    @Test
     fun zeroInsetsKeepTheBasePadding() {
         val base = EdgeInsets(4, 4, 4, 4)
         assertEquals(base, WindowUi.pad(base, EdgeInsets.NONE, EDGE_ALL))

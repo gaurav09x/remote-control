@@ -28,6 +28,7 @@ object PairingStore {
     private const val KEY_LIST = "laptops"
     private const val KEY_QUALITY = "quality_index"
     private const val KEY_PHONE_ID = "phone_id"
+    private const val KEY_GUIDE_SEEN = "guide_seen"
     private const val KEYSTORE = "AndroidKeyStore"
     private const val ALIAS = "rc_pairing_key"
 
@@ -216,6 +217,17 @@ object PairingStore {
     fun clearAll(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_BLOB).remove(KEY_LIST).apply()
+    }
+
+    /** True after the first-run connection guide was shown or bypassed (#176). */
+    fun loadGuideSeen(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_GUIDE_SEEN, false)
+
+    /** Remember that the first-run connection guide will not show again (#176). */
+    fun saveGuideSeen(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_GUIDE_SEEN, true).apply()
     }
 
     /** Save the last ping and path for a saved laptop (#140). */

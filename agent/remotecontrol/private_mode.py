@@ -1,15 +1,17 @@
 """Private mode: blank the laptop screen and mute sound while the phone controls it.
 
-Windows only for the visible part. The screen shows a black always-on-top
-window with a clear note and a stop button. The mute key toggles the current
-audio state, so the same toggle on exit restores the first state. Other
-systems still track the on/off state so the phone sees the toggle, but no
-window or mute is made.
+Windows and Linux for the visible part. The screen shows a black always-on-top
+window with a clear note and a stop button. On Windows the mute key toggles the
+current audio state, so the same toggle on exit restores the first state. On
+Linux the mute uses `pactl` (then `amixer` if `pactl` is missing) and unmutes
+with the same tool. Other systems still track the on/off state so the phone
+sees the toggle, but no window or mute is made.
 
 No new package: tkinter and ctypes are in the Python standard library.
 """
 from __future__ import annotations
 
+import subprocess
 import sys
 import threading
 
@@ -203,8 +205,71 @@ class _WinMute:
         user32.keybd_event(self.VK_VOLUME_MUTE, 0, self.KEYEVENTF_KEYUP, 0)
 
 
+class _LinuxMute:
+    """Mutes the default PulseAudio/PipeWire sink, else the ALSA Master switch.
+
+    `pactl` mutes the sink, which no ALSA switch covers, so exit must use the
+    same tool to unmute. If no tool works the state still changes and host.log
+gets one line, so a session over SSH keeps its state.
+    """
+
+    def __init__(self, run=None) -> None:
+        self._run = run if run is not None else _run_command
+
+    @staticmethod
+    def _commands(on: bool) -> list[tuple[str, list[str]]]:
+        if on:
+            return [
+                ("pactl", ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1"]),
+                ("amixer", ["amixer", "-q", "sset", "Master", "mute"]),
+            ]
+        return [
+            ("pactl", ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"]),
+            ("amixer", ["amixer", "-q", "sset", "Master", "unmute"]),
+        ]
+
+    def __call__(self, on: bool) -> None:
+        last_error = ""
+        for tool, args in self._commands(on):
+            try:
+                proc = self._run(args)
+            except FileNotFoundError:
+                last_error = f"{tool} not found"
+                continue
+            except Exception as exc:
+                last_error = f"{tool} failed: {exc!r}"
+                continue
+            code = getattr(proc, "returncode", 0)
+            if code in (0, None):
+                return
+            last_error = f"{tool} failed with code {code}"
+        _log_problem(f"private mode mute: {last_error or 'no audio tool'}; sound is not muted")
+
+
+def _run_command(args: list[str]):
+    return subprocess.run(args, capture_output=True, check=False)
+
+
+def _log_problem(message: str) -> None:
+    """Print a private mode problem and also append it to host.log."""
+    line = f"[host] {message}"
+    print(line, flush=True)
+    try:
+        from .__main__ import host_log_path
+
+        path = host_log_path()
+        already = getattr(getattr(sys.stdout, "_log", None), "name", None)
+        if already and str(already) == str(path):
+            return  # the stdout log tee already writes host.log
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as log:
+            log.write(line + "\n")
+    except Exception:
+        pass
+
+
 def _default_blanker():
-    if sys.platform == "win32":
+    if sys.platform in ("win32", "linux"):
         try:
             import tkinter  # noqa: F401
         except Exception:
@@ -216,4 +281,6 @@ def _default_blanker():
 def _default_muter():
     if sys.platform == "win32":
         return _WinMute()
+    if sys.platform.startswith("linux"):
+        return _LinuxMute()
     return lambda on: None

@@ -360,6 +360,32 @@ def test_unknown_phone_waits_then_connects_after_approval(tmp_path):
         h.stop()
 
 
+def test_approve_from_file_reaches_running_host(tmp_path):
+    p = tmp_path / "pairing.json"
+    save_pairing("0011223344556677", "a" * 26, p)
+    h = _host(p)
+    try:
+        h.start()
+        import threading
+
+        pid = "00112233445566dd"
+        c = PhoneClient("127.0.0.1", h.address[1], h.code, h.host_id.hex(),
+                        phone_id_hex=pid, approval_timeout_s=10.0)
+        result = {}
+        t = threading.Thread(target=lambda: result.setdefault("ok", c.connect(10.0)))
+        t.start()
+        assert wait_until(lambda: h.pending_approval() is not None, 3.0)
+        # Like the pairing --approve command while the host is running.
+        pairing_mod.approve_phone(pid, p)
+        t.join(8.0)
+        assert result.get("ok") is True
+        assert h.pending_approval() is None
+        assert h.approve_pending() is None
+        c.close()
+    finally:
+        h.stop()
+
+
 def test_approved_phone_connects_without_prompt(tmp_path):
     p = tmp_path / "pairing.json"
     save_pairing("0011223344556677", "a" * 26, p)

@@ -21,6 +21,10 @@ local network or Tailscale.
 
 *The phone shows the live Windows desktop in landscape. The controls and stats overlay hide after 4 seconds.*
 
+![RemoteControl main screen on an Android phone with a saved laptop card](docs/images/saved-laptops.png)
+
+*The main screen with a saved laptop card. The card shows the laptop name, address, port and status chip, with Connect and the saved laptop menu.*
+
 ## Features
 
 - **Fast direct touch:** tap, drag, long press (right click), two-finger scroll

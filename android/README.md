@@ -63,6 +63,15 @@ moves the live session to the small window (it stays connected). Else Back
 ends the session. Predictive back is on in the manifest
 (`enableOnBackInvokedCallback`).
 
+## Large screens and tablets (#174)
+
+- Main screen: the form stops at 560 dp and stays in the centre on a tablet or an unfolded foldable. Fields and buttons no longer stretch across the screen.
+- Session screen: `res/values-sw600dp/dimens.xml` makes the right strip targets larger (64 dp) and the panel 380 dp wide. The video stays centred and direct touch maps to the video rect, not the letterboxed window, on any aspect ratio.
+- Files sheet: stops at 520 dp and stays centred.
+- Orientation: the session keeps `sensorLandscape`, so on a portrait tablet the session turns to landscape. The main screen follows the device orientation.
+
+Not checked on an emulator or a real tablet yet.
+
 ## Build
 
 Needs JDK 17 and an Android SDK with platform 35 and build-tools 35.0.0.
