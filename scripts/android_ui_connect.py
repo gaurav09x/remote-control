@@ -164,7 +164,21 @@ def main(argv=None) -> int:
         time.sleep(1.5)
     if "MainActivity" not in adb.resumed():
         raise RuntimeError(f"left MainActivity after hiding keyboard: {adb.resumed()!r}")
+    # The advanced section pushes Connect below the fold on a small screen.
+    # Scroll the form down until the button is inside the screen.
+    screen_h = 0
+    m = re.search(r"Physical size: (\d+)x(\d+)", adb.shell("wm", "size", check=False))
+    if m:
+        screen_h = int(m.group(2))
     nodes = adb.dump()
+    for _ in range(8):
+        if "connectButton" in nodes:
+            _, y = bounds_center(nodes["connectButton"]["bounds"])
+            if screen_h == 0 or y < screen_h - 40:
+                break
+        adb.shell("input", "swipe", "360", "1000", "360", "500", "300")
+        time.sleep(1.0)
+        nodes = adb.dump()
     x, y = bounds_center(nodes["connectButton"]["bounds"])
     adb.tap(x, y)
     for _ in range(12):
