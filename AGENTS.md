@@ -33,3 +33,13 @@ When the author's FIRST PR in `gaurav09x/remote-control` is merged (not `gaurav0
 2. Check first: `GET /search/issues?q=repo:gaurav09x/remote-control+is:pr+is:merged+author:<login>`. If the total (with the new merge) is more than 1, the author is not new. Do not ask for a star; a normal thank-you is fine.
 3. Text: "Thank you for the contribution! It is merged into main now (as PR #N). If you like the project, please star the repo: https://github.com/gaurav09x/remote-control"
 4. Post only once per contributor. Never ask for a star on an open PR or a PR closed without merge.
+
+## Screen resolution and virtual mouse
+
+- Read `docs/SCREEN_AND_POINTER.md` before you change the session screen, the
+  capture size, the zoom and pan code, or the mouse and touchpad code.
+- Follow its rules: normalized `0..65535` input, edge pan only when the zoomed
+  video is larger than the view, pan clamped to `(content - view) / 2`, and
+  65535 must reach the last laptop pixel.
+- Add a JVM test in `SessionUiTest.kt` for each new pure rule. Update
+  `docs/TESTING.md` counts and `CHANGELOG.md` like any code change.

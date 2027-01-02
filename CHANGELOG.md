@@ -3,12 +3,36 @@
 ## 0.10.0 — unreleased
 
 ### Added
+- **Virtual mouse edge pan and the one-object pad (D8):** the floating mouse
+  pad and the pointer are now one object: the view's top-left corner is the
+  pointer tip, the 24 dp arrow sits at the pad's left corner with an 8 dp gap,
+  and the pad is bigger (96 x 120 dp; 128 x 120 dp with the arrow), so drag is
+  easy and the finger does not always hit a key. The top half holds the left,
+  right and wheel keys; a pressed key glows in the accent color. The lower half
+  is the body: drag it (gain 1) or slide on the left key to move the pointer;
+  the touch deltas use raw screen coordinates. The pointer tip stays inside its
+  area (left of the right strip minus the whole pad width and 4 dp, above the
+  bottom minus the pad height and 4 dp) and a push past it pans the view under
+  the pad (`SessionUi.padMoveWithEdgePan`), at 100% and above, until the laptop
+  edge (65535) reaches the area edge with black beyond it. The separate arrow
+  hides in Virtual mouse mode. `docs/SCREEN_AND_POINTER.md` records the rules.
+  New JVM tests in `SessionUiTest.kt` (now 41); test counts 402 Python and 178
+  JVM. No wire change.
+- **Top bar and right strip are a little transparent:** `bg_topbar` and
+  `bg_strip` now use `rc_panel_glass` (`#CC191C21`, 80% opaque) instead of the
+  solid `rc_panel`, so the video shows through both panels a little.
 - **First connection guide (#176):** the main screen shows a short text-only guide on first launch with the 3 steps: start the host on the laptop, scan the QR code or type the address and code, then Connect. A saved laptop skips the guide, and a new Help button opens it again. Error messages on the main screen now show a `Show help` button that opens the troubleshooting dialog, and a line above the form shows the laptop address and port that are filled in from a found host or a saved laptop. 2 new JVM tests in `MainFormTest.kt`; no wire change. Not checked on a real phone.
 - **Large screens and tablets (#174):** the main screen form now stops at 560 dp and stays in the centre on a tablet or an unfolded foldable, so the fields and buttons no longer stretch across the screen. A new `res/values-sw600dp/dimens.xml` makes the session panel 380 dp wide and the right strip targets 64 dp on large screens. The Files sheet stops at 520 dp and stays centred. Direct touch still maps to the video rect, not the letterboxed window, on any aspect ratio; the video stays centred. The session keeps `sensorLandscape`, so a portrait tablet turns the session to landscape; the main screen follows the device orientation. 2 new JVM tests (1 in `WindowUiTest.kt`, 1 in `SessionUiTest.kt`); test counts 167 JVM. No wire change. Not checked on an emulator or real tablet.
 - **Private mode on Linux (#95):** private mode now blanks the screen and mutes sound on Linux too. The blanker is the same black full-screen tkinter window with the note and stop button as on Windows. Mute uses `pactl` on the default sink and falls back to `amixer` Master; if no tool works the state still changes and `[host] private mode mute: ...` goes to `host.log`. No new package. 5 new tests in `test_private_mode.py`; test counts 399 Python. No wire change.
 - **Main screen screenshot (#144):** `docs/images/saved-laptops.png` shows the main screen with a saved laptop card, and the README shows it under the session screenshot. Docs only. No code change.
 
 ### Fixed
+- **Host pairing screen showed `[::]` as the address:** with the default
+  dual-stack bind the busy socket name is `::`, so `pairing_info()` sent
+  `[::]:47800` and the host window Pairing page (and the QR payload) showed
+  `[::]`. `advertise_host` now returns the laptop LAN address for a wildcard
+  bind (`0.0.0.0` or `::`), the same address the CLI QR code uses; a specific
+  bind address stays as it is. 1 new test in `test_ipv6.py` (now 7).
 - **Virtual mouse from the phone:** the floating mouse shape keeps its old look (left and right buttons, wheel strip between them, body below) but is much bigger: 132 x 156 dp. Before, it was 60 x 84 dp and the buttons were thin slivers. The cursor arrow is bigger (36 dp) and sits at the top-left corner of the shape with a small gap. The arrow and the shape move together with the pointer. Dragging the body moved the pointer wrong because the shape moved with the pointer and its own touch coordinates jumped; the drag now uses screen coordinates. The wheel strip scrolls smoothly with small steps.
 - **Scale reset button states:** tapping the zoom percent label on the Display page reset the zoom to 100% but left the `−` and label states from the old zoom: `−` stayed dim at 100% and the label stayed bright. The action states now update after the reset. Found in a phone test of the Display page.
 - **Virtual mouse middle click:** a tap on the mouse wheel strip did nothing; only a drag scrolled. A tap on the wheel strip now sends a middle click, and a drag still sends smooth wheel steps (8 px per step) with no click.

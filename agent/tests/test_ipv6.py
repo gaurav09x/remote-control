@@ -9,7 +9,7 @@ import pytest
 from remotecontrol.__main__ import _parse_hostport, _qr_address, _qr_bind, build_parser
 from remotecontrol.client import PhoneClient
 from remotecontrol.crypto import derive_master_key, derive_relay_key
-from remotecontrol.host import Host, HostConfig
+from remotecontrol.host import Host, HostConfig, advertise_host
 from remotecontrol.net import format_hostport, is_ipv6, normalize_addr, resolve_host
 from remotecontrol.qr import pairing_payload
 from remotecontrol.relay import RelayClient, RelayServer
@@ -76,6 +76,21 @@ def test_parse_hostport_accepts_ipv6_brackets():
     for bad in ("", "no-port", "[::1]", "[]:47801", "[::1]:0", "host:99999"):
         with pytest.raises(ValueError):
             _parse_hostport(bad)
+
+
+def test_advertise_host_hides_wildcard_bind(monkeypatch):
+    monkeypatch.setattr("remotecontrol.host.lan_ipv4", lambda: "192.168.1.20")
+    monkeypatch.setattr("remotecontrol.host.lan_ipv6", lambda: "2001:db8::20")
+    # All interfaces: show the LAN address, never [::] or 0.0.0.0.
+    assert advertise_host("::", "::") == "2001:db8::20"
+    assert advertise_host("0.0.0.0", "::") == "192.168.1.20"
+    assert advertise_host("", "0.0.0.0") == "192.168.1.20"
+    # No LAN IPv6 address: fall back to IPv4.
+    monkeypatch.setattr("remotecontrol.host.lan_ipv6", lambda: "")
+    assert advertise_host("::", "::") == "192.168.1.20"
+    # A specific bind address stays as it is.
+    assert advertise_host("::1", "::1") == "::1"
+    assert advertise_host("192.168.1.30", "192.168.1.30") == "192.168.1.30"
 
 
 def test_qr_bind_and_address_accept_ipv6(monkeypatch):

@@ -267,121 +267,77 @@ class SessionUiTest {
     }
 
     @Test
-    fun mouseShapeSitsNextToTheArrowAndFlipsAtTheEdges() {
-        // PR 3: the arrow stays on the pointer. The shape sits to the lower
-        // right of the arrow, with a small gap.
-        val gap = SessionUi.MOUSE_CURSOR_GAP
-        val (x, y) = SessionUi.mouseShapePosition(100f, 100f, 24f, 60f, 90f, gap, 0f, 0f, 400f, 300f)
-        assertEquals(100f + 24f + gap, x, 0.01f)
-        assertEquals(100f + 24f + gap, y, 0.01f)
-        // Near the right edge the shape flips to the left of the arrow.
-        val (fx, fy) = SessionUi.mouseShapePosition(380f, 100f, 24f, 60f, 90f, gap, 0f, 0f, 400f, 300f)
-        assertEquals(380f - gap - 60f, fx, 0.01f)
-        assertEquals(100f + 24f + gap, fy, 0.01f)
-        // Near the bottom edge the shape flips above the arrow.
-        val (bx, by) = SessionUi.mouseShapePosition(100f, 280f, 24f, 60f, 90f, gap, 0f, 0f, 400f, 300f)
-        assertEquals(100f + 24f + gap, bx, 0.01f)
-        assertEquals(280f - gap - 90f, by, 0.01f)
-        // Near the bottom right corner it flips both ways.
-        val (cx, cy) = SessionUi.mouseShapePosition(380f, 280f, 24f, 60f, 90f, gap, 0f, 0f, 400f, 300f)
-        assertEquals(380f - gap - 60f, cx, 0.01f)
-        assertEquals(280f - gap - 90f, cy, 0.01f)
-        // A rect smaller than the shape keeps it inside the rect.
-        val (sx, sy) = SessionUi.mouseShapePosition(5f, 5f, 24f, 60f, 90f, gap, 10f, 20f, 40f, 50f)
-        assertEquals(10f, sx, 0.01f)
-        assertEquals(20f, sy, 0.01f)
-        // The shape stays inside the rect at every arrow point, and only
-        // overlaps the arrow box when the rect is too small for both.
-        for (ax in 0..376 step 4) for (ay in 0..276 step 4) {
-            val (mx, my) = SessionUi.mouseShapePosition(ax.toFloat(), ay.toFloat(), 24f, 60f, 90f, gap, 0f, 0f, 400f, 300f)
-            assertTrue(mx >= 0f && my >= 0f && mx + 60f <= 400f && my + 90f <= 300f)
-            val overlaps = mx < ax + 24f && ax < mx + 60f && my < ay + 24f && ay < my + 90f
-            assertFalse("shape overlaps the arrow at $ax,$ay", overlaps)
-        }
+    fun padTipIsThePointerAndStaysInsideTheArea() {
+        // D8: the pad and the pointer are one object. The pad tip is the pointer
+        // tip at base + pan + cursor, kept inside the pad area.
+        val area = SessionUi.PointerArea(0f, 0f, 1785f, 804f)
+        // Fit 1920 x 1080 in 2400 x 1080: base 240, no pan, pointer at 0.
+        val (x, y) = SessionUi.padTipPosition(0, 0, 2400f, 1080f, 1920f, 1080f, 0f, 0f, area)
+        assertEquals(240f, x, 0.01f)
+        assertEquals(0f, y, 0.01f)
+        // Zoom 2x (content 3840 x 2160, base -720 x -540): pointer at the middle.
+        val (zx, zy) = SessionUi.padTipPosition(32768, 32768, 2400f, 1080f, 3840f, 2160f, 0f, 0f, area)
+        assertEquals(1200f, zx, 0.1f)
+        assertEquals(540f, zy, 0.1f)
+        // Past the area edge the pad tip is clamped inside the area.
+        val (rx, _) = SessionUi.padTipPosition(0, 0, 2400f, 1080f, 3840f, 2160f, 0f, 0f, area)
+        assertEquals(0f, rx, 0.01f)
+        val (cx, cy) = SessionUi.padTipPosition(65535, 65535, 2400f, 1080f, 3840f, 2160f, 0f, 0f, area)
+        assertEquals(1785f, cx, 0.01f)
+        assertEquals(804f, cy, 0.01f)
+    }
+
+    @Test
+    fun padDragMovesTheTipOneToOneAndPansAtTheAreaEdge() {
+        // StarDesk fitting: phone 2400 x 1080, laptop 1920 x 1080, pad area
+        // right 1785, bottom 804. The pad drag follows the finger 1:1 (gain 1).
+        val area = SessionUi.PointerArea(0f, 0f, 1785f, 804f)
+        // Pointer at the left edge: tip at 240. Drag right 1000 px: inside the area.
+        val a = SessionUi.padMoveWithEdgePan(
+            0, 0, 1000f, 0f, 2400f, 1080f, 1920f, 1080f, 0f, 0f, area, gain = 1f,
+        )
+        assertEquals(0f, a.panX, 0.01f)
+        assertEquals(1000f / 1920f * 65535f, a.x.toFloat(), 1f)
+        // Drag right 800 more: the tip stops at 1785 and the last 255 px pan the view.
+        val b = SessionUi.padMoveWithEdgePan(
+            a.x, a.y, 800f, 0f, 2400f, 1080f, 1920f, 1080f, a.panX, a.panY, area, gain = 1f,
+        )
+        assertEquals(-255f, b.panX, 0.1f)
+        assertEquals(1800f / 1920f * 65535f, b.x.toFloat(), 2f)
+        // Drag right 2000 more: the laptop right edge stops on the area edge.
+        val c = SessionUi.padMoveWithEdgePan(
+            b.x, b.y, 2000f, 0f, 2400f, 1080f, 1920f, 1080f, b.panX, b.panY, area, gain = 1f,
+        )
+        assertEquals(65535, c.x)
+        assertEquals(-375f, c.panX, 0.01f)
+        // Drag left from pointer 0 at fit: the pad tip stays at the area edge and
+        // the view does not pan (the laptop left edge is already on screen).
+        val d = SessionUi.padMoveWithEdgePan(
+            0, 0, -300f, 0f, 2400f, 1080f, 1920f, 1080f, 0f, 0f, area, gain = 1f,
+        )
+        assertEquals(0, d.x)
+        assertEquals(0f, d.panX, 0.01f)
+        // Drag down 900 px from the top: tip 804, 96 px pan up, bottom edge at 804.
+        val e = SessionUi.padMoveWithEdgePan(
+            0, 0, 0f, 900f, 2400f, 1080f, 1920f, 1080f, 0f, 0f, area, gain = 1f,
+        )
+        assertEquals(-96f, e.panY, 0.01f)
+        assertEquals(900f / 1080f * 65535f, e.y.toFloat(), 1f)
     }
 
     @Test
     fun mouseZoneSplitsButtonsWheelAndBody() {
-        // PR 3: old shape layout, big sizes. Top 62% has the left and right
-        // buttons with the wheel strip between them, the rest is the body.
-        val w = 132f
-        val h = 156f
-        assertEquals(SessionUi.MouseZone.LEFT, SessionUi.mouseZone(20f, 20f, w, h))
-        assertEquals(SessionUi.MouseZone.WHEEL, SessionUi.mouseZone(66f, 20f, w, h))
-        assertEquals(SessionUi.MouseZone.RIGHT, SessionUi.mouseZone(110f, 20f, w, h))
-        // Wheel strip limits: centre 20% of the width.
-        assertEquals(SessionUi.MouseZone.LEFT, SessionUi.mouseZone(52f, 20f, w, h))
-        assertEquals(SessionUi.MouseZone.WHEEL, SessionUi.mouseZone(54f, 20f, w, h))
-        assertEquals(SessionUi.MouseZone.WHEEL, SessionUi.mouseZone(78f, 20f, w, h))
-        assertEquals(SessionUi.MouseZone.RIGHT, SessionUi.mouseZone(80f, 20f, w, h))
-        // Top buttons end at 62% of the height, the body is below.
-        assertEquals(SessionUi.MouseZone.LEFT, SessionUi.mouseZone(20f, 95f, w, h))
-        assertEquals(SessionUi.MouseZone.BODY, SessionUi.mouseZone(20f, 98f, w, h))
-        assertEquals(SessionUi.MouseZone.BODY, SessionUi.mouseZone(66f, 140f, w, h))
-        assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(-1f, 10f, w, h))
-        assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(w, 10f, w, h))
+        // PR 3: the top half holds the left and right keys and the centre wheel
+        // strip; the lower half is the drag body.
+        assertEquals(SessionUi.MouseZone.LEFT, SessionUi.mouseZone(10f, 10f, 96f, 120f))
+        assertEquals(SessionUi.MouseZone.RIGHT, SessionUi.mouseZone(86f, 10f, 96f, 120f))
+        assertEquals(SessionUi.MouseZone.WHEEL, SessionUi.mouseZone(48f, 10f, 96f, 120f))
+        assertEquals(SessionUi.MouseZone.LEFT, SessionUi.mouseZone(10f, 59f, 96f, 120f))
+        assertEquals(SessionUi.MouseZone.BODY, SessionUi.mouseZone(10f, 61f, 96f, 120f))
+        assertEquals(SessionUi.MouseZone.BODY, SessionUi.mouseZone(10f, 110f, 96f, 120f))
+        assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(-1f, 10f, 96f, 120f))
+        assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(96f, 10f, 96f, 120f))
         assertEquals(SessionUi.MouseZone.OUTSIDE, SessionUi.mouseZone(10f, 10f, 0f, 0f))
-    }
-
-    @Test
-    fun mouseWheelTapIsMiddleClickAndDragScrolls() {
-        // PR 3: a still tap on the wheel strip is a middle click.
-        val slop = 24f
-        assertTrue(SessionUi.mouseWheelClick(0f, false, slop))
-        assertTrue(SessionUi.mouseWheelClick(slop, false, slop))
-        // The finger moved past the slop: no click.
-        assertFalse(SessionUi.mouseWheelClick(slop + 1f, false, slop))
-        // A wheel step was sent: no click, even when the net move is small.
-        assertFalse(SessionUi.mouseWheelClick(4f, true, slop))
-        assertFalse(SessionUi.mouseWheelClick(0f, true, slop))
-    }
-
-    @Test
-    fun mouseEdgePanSlidesPastAnyEdge() {
-        // PR 3: edge overscroll in Virtual mouse mode, both axes.
-        // Away from the edge the pointer moves and the picture stays.
-        val free = SessionUi.mouseEdgePan(
-            0f, 0f, 240f, 240f, 1000f, 1000f, 1000f, 1000f, 240f, 240f,
-        )
-        assertEquals(0f, free.panX, 0.001f)
-        assertEquals(0f, free.panY, 0.001f)
-        assertEquals(240f, free.dx, 0.001f)
-        assertEquals(240f, free.dy, 0.001f)
-        // At the right edge the room is used first, the rest slides the picture.
-        val right = SessionUi.mouseEdgePan(
-            0f, 0f, 50f, 0f, 500f, 10f, 500f, 500f, 240f, 240f,
-        )
-        assertEquals(40f, right.panX, 0.001f)
-        assertEquals(0f, right.panY, 0.001f)
-        assertEquals(10f, right.dx, 0.001f)
-        // A right-bottom corner push slides on both axes (diagonal).
-        val corner = SessionUi.mouseEdgePan(
-            230f, 230f, 50f, 50f, 500f, 0f, 500f, 0f, 240f, 240f,
-        )
-        assertEquals(240f, corner.panX, 0.001f)
-        assertEquals(240f, corner.panY, 0.001f)
-        assertEquals(40f, corner.dx, 0.001f)
-        assertEquals(40f, corner.dy, 0.001f)
-        // The slide stops at the black strip width; the rest is dropped.
-        val cap = SessionUi.mouseEdgePan(
-            230f, 0f, 50f, 0f, 500f, 0f, 500f, 500f, 240f, 240f,
-        )
-        assertEquals(240f, cap.panX, 0.001f)
-        assertEquals(40f, cap.dx, 0.001f)
-        // A push to the left edge slides the picture the other way.
-        val left = SessionUi.mouseEdgePan(
-            0f, 0f, -50f, 0f, 10f, 500f, 500f, 500f, 240f, 240f,
-        )
-        assertEquals(-40f, left.panX, 0.001f)
-        assertEquals(-10f, left.dx, 0.001f)
-        // A drag back first undoes the slide.
-        val back = SessionUi.mouseEdgePan(
-            20f, 30f, -30f, -10f, 500f, 500f, 500f, 500f, 240f, 240f,
-        )
-        assertEquals(0f, back.panX, 0.001f)
-        assertEquals(-10f, back.dx, 0.001f)
-        assertEquals(20f, back.panY, 0.001f)
-        assertEquals(0f, back.dy, 0.001f)
     }
 
     @Test
@@ -477,5 +433,133 @@ class SessionUiTest {
         assertTrue(SessionUi.zoomResetEnabled(1.25f, 0f, 0f))
         assertTrue(SessionUi.zoomResetEnabled(1f, 30f, 0f))
         assertTrue(SessionUi.zoomResetEnabled(1f, 0f, -30f))
+    }
+
+    @Test
+    fun edgePanPansRightAndBottomAtZoom() {
+        // Zoom 2x: content 4000 x 2400 in a 2000 x 1200 view. The default
+        // pointer area is the whole view. A move past the right edge pans the
+        // view left just enough to keep the pointer tip on screen.
+        val right = SessionUi.padMoveWithEdgePan(
+            49151, 32768, 100f, 0f, 2000f, 1200f, 4000f, 2400f, 0f, 0f,
+        )
+        assertEquals(51608, right.x)
+        assertEquals(32768, right.y)
+        assertEquals(-150f, right.panX, 0.1f)
+        assertEquals(0f, right.panY, 0.1f)
+        // A move past the bottom edge pans the view up.
+        val bottom = SessionUi.padMoveWithEdgePan(
+            32768, 49151, 0f, 100f, 2000f, 1200f, 4000f, 2400f, 0f, 0f,
+        )
+        assertEquals(32768, bottom.x)
+        assertEquals(53246, bottom.y)
+        assertEquals(0f, bottom.panX, 0.1f)
+        assertEquals(-150f, bottom.panY, 0.1f)
+        // The bottom-right corner pans on both axes.
+        val corner = SessionUi.padMoveWithEdgePan(
+            49151, 49151, 100f, 100f, 2000f, 1200f, 4000f, 2400f, 0f, 0f,
+        )
+        assertEquals(51608, corner.x)
+        assertEquals(53246, corner.y)
+        assertEquals(-150f, corner.panX, 0.1f)
+        assertEquals(-150f, corner.panY, 0.1f)
+    }
+
+    @Test
+    fun edgePanPansLeftAndTopAtZoom() {
+        // A move past the left edge pans the view right; same for the top edge.
+        val moved = SessionUi.padMoveWithEdgePan(
+            16384, 16384, -100f, -100f, 2000f, 1200f, 4000f, 2400f, 0f, 0f,
+        )
+        assertEquals(13926, moved.x)
+        assertEquals(12288, moved.y)
+        assertEquals(150f, moved.panX, 0.1f)
+        assertEquals(150f, moved.panY, 0.1f)
+    }
+
+    @Test
+    fun edgePanStopsAtLaptopEdge() {
+        // With the whole view as the pointer area, the pointer stops at the
+        // laptop edge (65535) and the pan stops with the video edge on screen.
+        val moved = SessionUi.padMoveWithEdgePan(
+            65535, 32768, 100f, 0f, 2000f, 1200f, 4000f, 2400f, -1000f, 0f,
+        )
+        assertEquals(65535, moved.x)
+        assertEquals(-1000f, moved.panX, 0.001f)
+    }
+
+    @Test
+    fun edgePanSlidesViewAtFitLikeReference() {
+        // StarDesk reference fit run (phone 2400 x 1080, laptop 1920 x 1080):
+        // pointer area right 1935, bottom 711. At fit the view still slides:
+        // the pointer reaches the laptop edge and its corner stops at the area
+        // edge, with black beyond it (465 px right, 369 px below).
+        val area = SessionUi.PointerArea(0f, 0f, 1935f, 711f)
+        val moved = SessionUi.padMoveWithEdgePan(
+            65535, 65535, 0f, 0f, 2400f, 1080f, 1920f, 1080f, 0f, 0f, area,
+        )
+        assertEquals(65535, moved.x)
+        assertEquals(65535, moved.y)
+        assertEquals(-225f, moved.panX, 0.1f)
+        assertEquals(-369f, moved.panY, 0.1f)
+        // Content right edge and bottom edge land on the pointer area edges.
+        assertEquals(1935f, 15f + 1920f, 0.1f)
+        assertEquals(711f, -369f + 1080f, 0.1f)
+    }
+
+    @Test
+    fun edgePanAtZoomGoesPastContentLimitLikeReference() {
+        // StarDesk reference zoomed run (zoom 1.63: content 3130 x 1760 in the
+        // 2400 x 1080 view, base pan limit 365 x 340). The pan goes past that
+        // limit: at the laptop corner panX -830, panY -709, so the content edge
+        // stops at the pointer area edge (1935 right, 711 bottom).
+        val area = SessionUi.PointerArea(0f, 0f, 1935f, 711f)
+        val moved = SessionUi.padMoveWithEdgePan(
+            65535, 65535, 0f, 0f, 2400f, 1080f, 3130f, 1760f, 0f, 0f, area,
+        )
+        assertEquals(-830f, moved.panX, 0.1f)
+        assertEquals(-709f, moved.panY, 0.1f)
+        assertEquals(1935f, -365f - 830f + 3130f, 0.1f)
+        assertEquals(711f, -340f - 709f + 1760f, 0.1f)
+    }
+
+    @Test
+    fun edgePanDefaultAreaKeepsPointerOnScreen() {
+        // With the default area (the whole view) the pointer tip never leaves
+        // the view, so at fit the view does not move.
+        val moved = SessionUi.padMoveWithEdgePan(
+            65535, 65535, 100f, 100f, 1000f, 600f, 1000f, 600f, 0f, 0f,
+        )
+        assertEquals(65535, moved.x)
+        assertEquals(65535, moved.y)
+        assertEquals(0f, moved.panX, 0.001f)
+        assertEquals(0f, moved.panY, 0.001f)
+        // A bad size returns the input unchanged.
+        val bad = SessionUi.padMoveWithEdgePan(
+            100, 200, 10f, 10f, 0f, 600f, 1000f, 600f, 0f, 0f,
+        )
+        assertEquals(100, bad.x)
+        assertEquals(200, bad.y)
+    }
+
+    @Test
+    fun edgePanRepeatStepsWithGainOne() {
+        // One repeat step of 8 px moves the pointer 8 px worth of the view
+        // (gain 1) and pans just enough to keep the pointer tip on screen.
+        val moved = SessionUi.edgePanRepeat(
+            65000, 32768, 1, 0, 8f, 2000f, 1200f, 4000f, 2400f, 0f, 0f,
+        )
+        assertEquals(65131, moved.x)
+        assertEquals(32768, moved.y)
+        assertEquals(-975.4f, moved.panX, 0.1f)
+        assertEquals(0f, moved.panY, 0.1f)
+    }
+
+    @Test
+    fun resolutionPresetMatchesVideoSize() {
+        assertEquals(1, SessionUi.resolutionPreset(1920, 1080))
+        assertEquals(2, SessionUi.resolutionPreset(1280, 720))
+        assertEquals(0, SessionUi.resolutionPreset(2560, 1440))
+        assertEquals(0, SessionUi.resolutionPreset(0, 0))
     }
 }

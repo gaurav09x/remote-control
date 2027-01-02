@@ -302,6 +302,16 @@ Gaps to build, one PR each:
   `Middle`. It sends MOUSE_BUTTON at the last pointer position, in direct
   touch and touchpad mode, and hides with the switch or in view-only. No
   extra button was needed.
+- D8. [done] Virtual mouse edge pan and screen pointer rules: the pad and the
+  pointer are one draggable object (arrow at the pad's left corner with an 8 dp
+  gap, 128 x 120 dp view, 96 x 120 dp pad). The top half of the pad has the left,
+  right and wheel keys (a pressed key glows in the accent color), the lower half
+  is the body. Drag the body or slide on the left key with gain 1; the pointer
+  tip stays inside its area (left of the right strip minus 128 dp and 4 dp,
+  above the bottom minus 120 dp and 4 dp) and the view pans under it until the
+  laptop edge reaches the area edge, at 100% too, with black beyond.
+  `SessionUi.padMoveWithEdgePan`, `padTipPosition` and `edgePanRepeat`; the
+  rules are in `docs/SCREEN_AND_POINTER.md`. No wire change.
 
 Tests: JVM tests in `SessionUiTest.kt` for the mode rules, relative move
 scale, scroll steps and zoom mapping. Python test for `dx` injection.
