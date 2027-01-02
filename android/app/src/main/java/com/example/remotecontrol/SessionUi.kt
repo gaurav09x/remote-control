@@ -162,6 +162,128 @@ object SessionUi {
         return nx to ny
     }
 
+    /** Cursor and view pan after a touchpad move with the edge-pan rule. */
+    data class PadMove(val x: Int, val y: Int, val panX: Float, val panY: Float)
+
+    /** Screen rect (container pixels) where the pad tip (pointer tip) may sit during edge pan. */
+    data class PointerArea(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+    /** Repeat interval while the finger stays on the touchpad edge (ms). */
+    const val EDGE_PAN_REPEAT_MS = 50L
+
+    /** Cursor step for one edge-pan repeat, in view pixels. */
+    const val EDGE_PAN_STEP_PX = 8f
+
+    /**
+     * Move with edge-pan (D8, StarDesk reference). The pad and the pointer are
+     * one object: the pad tip is the pointer tip, drawn at `base + pan +
+     * cursor` on each axis, where `base = (view - content) / 2` and
+     * `cursor = n / 65535 * content`. [dxPx]/[dyPx] move that tip on screen: the
+     * pad drag uses gain 1 (the tip stays under the finger), the touchpad uses
+     * [TOUCHPAD_GAIN].
+     * The tip stays inside [area]. When a move would take it out of [area], the
+     * pan absorbs the excess: the video slides under the pad until the laptop
+     * edge (65535) reaches the area edge. There is no other pan limit, so the
+     * view slides at fit too, and black shows beyond the laptop edge at the
+     * stop. [viewW]/[viewH] is the container size, [contentW]/[contentH] the
+     * zoomed video size, [panX]/[panY] the current pan. [area] defaults to the
+     * whole view (pad tip stays on screen).
+     */
+    fun padMoveWithEdgePan(
+        x: Int,
+        y: Int,
+        dxPx: Float,
+        dyPx: Float,
+        viewW: Float,
+        viewH: Float,
+        contentW: Float,
+        contentH: Float,
+        panX: Float,
+        panY: Float,
+        area: PointerArea = PointerArea(0f, 0f, viewW, viewH),
+        gain: Float = TOUCHPAD_GAIN,
+    ): PadMove {
+        if (viewW <= 0f || viewH <= 0f || contentW <= 0f || contentH <= 0f) {
+            return PadMove(x, y, panX, panY)
+        }
+        val px = edgePanAxis(x, panX, viewW, contentW, area.left, area.right, dxPx * gain)
+        val py = edgePanAxis(y, panY, viewH, contentH, area.top, area.bottom, dyPx * gain)
+        return PadMove(px.first, py.first, px.second, py.second)
+    }
+
+    /** One axis of the edge-pan rule: pointer value and new pan. [lo]/[hi] is the pad tip area. */
+    private fun edgePanAxis(
+        n: Int, pan: Float, view: Float, content: Float, lo: Float, hi: Float, delta: Float,
+    ): Pair<Int, Float> {
+        val base = (view - content) / 2f
+        val tip = base + pan + n / 65535f * content
+        val want = tip + delta
+        val newTip = want.coerceIn(lo, hi)
+        val over = want - newTip
+        // Only the overshoot of the tip past the area edge moves the pan, and
+        // only toward its limit: the laptop edge on the area edge.
+        val newPan = when {
+            over > 0f -> minOf(pan, maxOf(pan - over, hi - base - content))
+            over < 0f -> maxOf(pan, minOf(pan - over, lo - base))
+            else -> pan
+        }
+        val nn = ((newTip - base - newPan) / content * 65535f).toInt().coerceIn(0, 65535)
+        return nn to newPan
+    }
+
+    /**
+     * Pad tip in container pixels: the pointer tip at `base + pan + cursor`,
+     * kept inside [area]. The pad is drawn with its top-left at this point and
+     * the arrow at the same corner (one object).
+     */
+    fun padTipPosition(
+        nx: Int,
+        ny: Int,
+        viewW: Float,
+        viewH: Float,
+        contentW: Float,
+        contentH: Float,
+        panX: Float,
+        panY: Float,
+        area: PointerArea,
+    ): Pair<Float, Float> {
+        val x = ((viewW - contentW) / 2f + panX + nx.coerceIn(0, 65535) / 65535f * contentW)
+            .coerceIn(area.left, area.right)
+        val y = ((viewH - contentH) / 2f + panY + ny.coerceIn(0, 65535) / 65535f * contentH)
+            .coerceIn(area.top, area.bottom)
+        return x to y
+    }
+
+    /**
+     * One repeat step while the finger stays on the touchpad edge. [dirX] and
+     * [dirY] are -1, 0 or 1. The pad tip moves [stepPx] in that direction
+     * (gain 1) and the view pans with the same edge-pan rule.
+     */
+    fun edgePanRepeat(
+        x: Int,
+        y: Int,
+        dirX: Int,
+        dirY: Int,
+        stepPx: Float,
+        viewW: Float,
+        viewH: Float,
+        contentW: Float,
+        contentH: Float,
+        panX: Float,
+        panY: Float,
+        area: PointerArea = PointerArea(0f, 0f, viewW, viewH),
+    ): PadMove = padMoveWithEdgePan(
+        x, y, dirX * stepPx, dirY * stepPx,
+        viewW, viewH, contentW, contentH, panX, panY, area = area, gain = 1f,
+    )
+
+    /** Resolution preset index for the video size: 1080p -> 1, 720p -> 2, else 0 (native). */
+    fun resolutionPreset(videoW: Int, videoH: Int): Int = when {
+        videoW == 1920 && videoH == 1080 -> 1
+        videoW == 1280 && videoH == 720 -> 2
+        else -> 0
+    }
+
     /** Wheel step for the current scroll sum: -1, 0 or 1. */
     fun wheelStep(accum: Float, stepPx: Float = WHEEL_STEP_PX): Int = when {
         accum >= stepPx -> 1
@@ -237,115 +359,29 @@ object SessionUi {
     /** Zones of the floating mouse shape (PR 3). */
     enum class MouseZone { BODY, LEFT, RIGHT, WHEEL, OUTSIDE }
 
-    /** Gap between the cursor arrow and the mouse shape, in pixels. */
-    const val MOUSE_CURSOR_GAP = 8f
-
-    /** Scroll step for a drag on the shape wheel: small for smooth scrolling. */
-    const val MOUSE_SCROLL_STEP = 8f
-
-    /**
-     * Top-left of the floating mouse shape (PR 3). The cursor arrow box top-left
-     * is [ax], [ay] in container pixels, and the arrow stays on the pointer.
-     * The shape sits to the lower right of the arrow with [gap] pixels of
-     * space. Near the right or bottom edge of the video rect it flips to the
-     * left or above the arrow, so the arrow keeps tracking the pointer. The
-     * shape stays inside the video rect.
-     */
-    fun mouseShapePosition(
-        ax: Float, ay: Float, arrowSize: Float, mouseW: Float, mouseH: Float,
-        gap: Float, left: Float, top: Float, width: Float, height: Float,
-    ): Pair<Float, Float> {
-        val maxX = (left + width - mouseW).coerceAtLeast(left)
-        val maxY = (top + height - mouseH).coerceAtLeast(top)
-        var x = ax + arrowSize + gap
-        if (x > maxX) x = ax - gap - mouseW
-        var y = ay + arrowSize + gap
-        if (y > maxY) y = ay - gap - mouseH
-        return x.coerceIn(left, maxX) to y.coerceIn(top, maxY)
-    }
-
     /**
      * Zone of a touch in the floating mouse shape (PR 3). [x], [y] are touch
      * pixels relative to the shape's top-left; [w], [h] the shape size. The
-     * top 62% holds the left and right buttons with the wheel strip between
-     * them (middle button, smooth scroll); the rest is the body (relative move).
+     * top third is split into left and right buttons, the wheel is a narrow
+     * strip in the top centre, the rest is the body (relative move).
      */
     fun mouseZone(x: Float, y: Float, w: Float, h: Float): MouseZone {
         if (x < 0f || y < 0f || x >= w || y >= h || w <= 0f || h <= 0f) return MouseZone.OUTSIDE
-        val topH = h * 0.62f
+        val topH = h * MOUSE_BUTTON_TOP
         if (y < topH) {
             val wx = w * 0.5f
-            val half = w * 0.10f
+            val half = w * MOUSE_WHEEL_HALF
             if (x >= wx - half && x <= wx + half) return MouseZone.WHEEL
             return if (x < wx) MouseZone.LEFT else MouseZone.RIGHT
         }
         return MouseZone.BODY
     }
 
-    /**
-     * True when a tap on the wheel strip is a middle button click (PR 3): the
-     * finger did not scroll ([scrolled] false) and moved no more than [slop]
-     * pixels in total ([moved]). A drag scrolls the wheel instead.
-     */
-    fun mouseWheelClick(moved: Float, scrolled: Boolean, slop: Float): Boolean =
-        !scrolled && moved <= slop
+    /** Top part of the mouse pad with the left, wheel and right keys (part of the pad height). */
+    const val MOUSE_BUTTON_TOP = 0.5f
 
-    /** Result of an edge overscroll move in Virtual mouse mode. */
-    data class EdgePan(val panX: Float, val panY: Float, val dx: Float, val dy: Float)
-
-    /**
-     * Edge overscroll on one axis for Virtual mouse (PR 3). The cursor stays
-     * inside the remote picture. When the finger pushes past the picture limit,
-     * the rest of the move slides the picture, until the picture border reaches
-     * the screen border ([maxPan] is the black strip width). [roomNeg] and
-     * [roomPos] are the pointer room left to the low and high edge. Returns the
-     * new slide and the pointer move that is left after the slide.
-     */
-    private fun mouseEdgeAxis(
-        pan: Float, delta: Float, roomNeg: Float, roomPos: Float, maxPan: Float,
-    ): Pair<Float, Float> {
-        val max = maxPan.coerceAtLeast(0f)
-        val p = pan.coerceIn(-max, max)
-        if (delta > 0f) {
-            if (p < 0f) {
-                val back = minOf(delta, -p)
-                return (p + back) to (delta - back)
-            }
-            val extra = delta - roomPos.coerceAtLeast(0f)
-            if (extra > 0f) {
-                val np = (p + extra).coerceAtMost(max)
-                return np to (delta - (np - p))
-            }
-        } else if (delta < 0f) {
-            if (p > 0f) {
-                val back = minOf(-delta, p)
-                return (p - back) to (delta + back)
-            }
-            val extra = -delta - roomNeg.coerceAtLeast(0f)
-            if (extra > 0f) {
-                val np = (p - extra).coerceAtLeast(-max)
-                return np to (delta + (p - np))
-            }
-        }
-        return p to delta
-    }
-
-    /**
-     * Edge overscroll for Virtual mouse (PR 3), both axes. At any picture edge
-     * a further push slides the picture by the overflow so the desktop pans to
-     * follow the cursor; a corner push slides on both axes. [maxX], [maxY] are
-     * the black strip widths; the picture stops when its border reaches the
-     * screen border.
-     */
-    fun mouseEdgePan(
-        panX: Float, panY: Float, dxPx: Float, dyPx: Float,
-        roomLeft: Float, roomRight: Float, roomTop: Float, roomBottom: Float,
-        maxX: Float, maxY: Float,
-    ): EdgePan {
-        val (px, mx) = mouseEdgeAxis(panX, dxPx, roomLeft, roomRight, maxX)
-        val (py, my) = mouseEdgeAxis(panY, dyPx, roomTop, roomBottom, maxY)
-        return EdgePan(px, py, mx, my)
-    }
+    /** Half width of the wheel strip (part of the pad width). */
+    const val MOUSE_WHEEL_HALF = 0.12f
 
     /**
      * True when a two-finger drag pans the view (#262, D5). False when it

@@ -166,6 +166,7 @@ from .protocol import (
     unpack_private,
     unpack_stats,
 )
+from .qr import lan_ipv4, lan_ipv6
 from .relay import encode_control, parse_control
 from .stats import SampleSet
 
@@ -283,6 +284,23 @@ def _jank_cause(capture: dict, encode: dict, fps: int) -> str:
     if encode.get("n") and encode["p99"] > worst:
         worst, cause = encode["p99"], "encode"
     return cause
+
+
+def advertise_host(bind: str, bound: str) -> str:
+    """Host text for pairing: the bound address, or the laptop LAN address
+    when the host listens on all interfaces.
+
+    A wildcard bind (0.0.0.0 or ::) gives [::] or 0.0.0.0 as the socket name.
+    A phone cannot connect to that, so show the LAN address instead, the same
+    one the QR code uses. A specific bind address stays as it is.
+    """
+    b = (bind or "").strip().strip("[]")
+    h = str(bound or "").strip().strip("[]")
+    if h not in ("", "0.0.0.0", "::"):
+        return h
+    if b == "::":
+        return lan_ipv6() or lan_ipv4()
+    return lan_ipv4()
 
 
 @dataclass
@@ -658,7 +676,9 @@ class Host:
         return {
             "code": self.code,
             "host_id": self.host_id.hex(),
-            "address": format_hostport(self.address[0], self.address[1]),
+            "address": format_hostport(
+                advertise_host(self.cfg.bind, self.address[0]), self.address[1]
+            ),
             "screen": f"{self.width}x{self.height}@{self.cfg.fps}",
             "encoder": self.encoder.name,
             "mac": (self.cfg.mac or lan_mac()).lower(),

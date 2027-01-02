@@ -131,19 +131,22 @@ over it and hide with the controls after a few seconds:
 
 - Top bar (`sessionTopBar`): the laptop name and a pill with the link state
   (`Connecting...`, `Connected`, `Reconnecting`, `Not connected`). The pill
-  always shows a word, not only a color.
+  always shows a word, not only a color. The top bar background (`bg_topbar`) is 80% opaque
+  (`rc_panel_glass`, `#CC191C21`), so the video shows through a little.
 - Stats line (`statsText`): right side under the top bar, monospace, on a dark
   overlay. Touches pass through it.
 
-The virtual mouse pointer (`pointerCursor`) is a 24 dp arrow cursor, white
-with a dark edge, in the video overlay (#262, D3). In Virtual mouse mode the
-arrow tip sits at the finger pointer at once. In Direct touch mode it follows
-the `T_CURSOR` echo packets. Both stay inside the video rect, also when the
-video is zoomed or panned. It hides when the session is not connected, or in
-Direct touch mode when the host says not visible.
+The virtual mouse pad (`mouseShape`) and the pointer are one object in
+Virtual mouse mode. The view is `mouse_shape_total_w` wide (24 dp arrow + 8 dp
+gap + 96 dp pad) and `mouse_shape_h` (120 dp) high; its top-left corner is the
+pointer tip (`SessionUi.padTipPosition`). The arrow is drawn at that corner,
+the pad to its right. The separate `pointerCursor` (24 dp arrow, white with a
+dark edge) hides in Virtual mouse mode and shows in Direct touch mode, where
+it follows the `T_CURSOR` echo packets and hides when the host says not
+visible. The pad and the arrow hide when the session is not connected.
 
-The right strip (`sideStrip`, `bg_strip`) sits at the end edge and is always
-visible in the session (PR 1). It hides in PiP and in the mini window. It has
+The right strip (`sideStrip`, `bg_strip`, 80% opaque `rc_panel_glass`) sits at
+the end edge and is always visible in the session (PR 1). It hides in PiP and in the mini window. It has
 five controls top to bottom: `Panel`, `Keys`, `Mouse`, `Desktop` (Win+D) and
 `Windows` (Win+Tab, Task View). Each control is a 56 dp touch target with a
 24 dp icon and a 12 sp label (`StripButton`, `StripIcon`, `StripLabel`).
@@ -166,7 +169,7 @@ Rotate code, view only and auto-lock moved to Tools; the key row, Esc, Tab,
 Backspace and Enter moved to Shortcuts. The mouse circle on the strip is a
 placeholder until PR 3.
 
-**Floating mouse (PR 3).** The mouse circle on the right strip (`bg_mouse_circle`, 32 dp) is the Virtual mouse switch. A tap turns Virtual mouse on and off and the Input `Virtual mouse` switch stays in sync. When it is on, a `MouseShapeView` (`mouseShape`, 132 x 156 dp) grows in with a scale and fade animation. It keeps the old mouse look: left and right buttons on top, a wheel strip between them (middle button, smooth scroll with 8 px steps), and a body below for relative moves. The cursor arrow (24 dp) stays on the pointer, inside the video rect. The mouse shape sits to the lower right of the arrow with an 8 dp gap. Near the right or bottom edge of the video rect it flips to the left or above the arrow, so the arrow keeps tracking the pointer; the shape stays inside the video rect. At any edge of the remote picture a further push slides the video into the black strip by the overflow amount (`SessionUi.mouseEdgePan` plus `mousePanX` and `mousePanY` in `SessionActivity`), so the desktop pans to follow the cursor and the cursor can reach the phone screen edge; a corner push slides on both axes. The slide stops when the picture border reaches the screen border (up to the black strip width). A push the other way undoes the slide first. Off or on a zoom change the slide resets to zero. The shape shows the pressed button in color: white at rest, blue for left, amber for right, green for the wheel strip. The touch deltas use raw screen coordinates, so the pointer does not jump when the shape moves. Drag the body, or press the left button and slide the finger, for a relative move (same gain as the touchpad, `SessionUi.touchpadMove`). Tap the left or right button for a left or right click. Tap the wheel strip for a middle click, or drag it for smooth wheel steps (`SessionUi.wheelSteps` with `MOUSE_SCROLL_STEP`); a drag that sends a wheel step sends no click (`SessionUi.mouseWheelClick`). Off: the shape shrinks back to the circle and the arrow hides. The position and hit-test rules live in `SessionUi.mouseShapePosition`, `SessionUi.mouseZone` and `SessionUi.mouseWheelClick`. The pointer arrow is drawn above the shape. The `Show mouse buttons` switch is gone.
+**Floating mouse (PR 3).** The mouse circle on the right strip (`bg_mouse_circle`, 32 dp) is the Virtual mouse switch. A tap turns Virtual mouse on and off and the Input `Virtual mouse` switch stays in sync. When it is on, the `MouseShapeView` (`mouseShape`) grows in with a scale and fade animation. The pad has the old mouse look: left and right keys on the left and right of the top half, a wheel strip between them in the centre, and the lower half is the body. The pad is 96 x 120 dp, so a finger does not always hit a key. A pressed key glows in the accent color (`rc_accent`). The top-left corner of the view is the pointer tip, and the arrow sits in the 24 dp at the view's left corner with an 8 dp gap to the pad, like the StarDesk reference. Drag the body (gain 1) or press the left key and slide, for a relative move; the pointer tip stays under the finger (`SessionActivity` body drag, `SessionUi.touchpadMove`). Touches use raw screen coordinates, so the pad does not jump under the finger. Tap the left or right key for a left or right click. Tap the wheel strip for a middle click, or drag it for smooth wheel steps (`SessionUi.wheelSteps`); a drag that sends a wheel step sends no click (`SessionUi.mouseWheelClick`). The pointer tip stays inside the pointer area: left 0, top 0, right = strip left edge - 128 dp - 4 dp, bottom = container height - 120 dp - 4 dp (`SessionActivity.edgePanArea`). A move past the area edge pans the view by the extra distance (`SessionUi.padMoveWithEdgePan`) until the laptop edge (65535) reaches the area edge, with black beyond it. There is no other pan limit, so the same rule works at 100% and above; see `docs/SCREEN_AND_POINTER.md` section 5. When Virtual mouse turns on, the pad snaps into the area. Off: the shape shrinks back to the circle and the arrow hides. The position and hit-test rules live in `SessionUi.padMoveWithEdgePan`, `SessionUi.padTipPosition`, `SessionUi.mouseZone` and `SessionUi.mouseWheelClick`. The `Show mouse buttons` switch is gone.
 
 **Live typing (PR 2).** The strip `Keyboard` button opens the phone keyboard
 at once. A hidden `TypingEditText` (`typingField`, 1 dp, no text) takes the

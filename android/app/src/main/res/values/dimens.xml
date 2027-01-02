@@ -15,9 +15,10 @@
     <dimen name="radius_pill">999dp</dimen>
     <dimen name="stroke">1dp</dimen>
     <dimen name="pointer_size">24dp</dimen>
-    <dimen name="mouse_shape_w">132dp</dimen>
-    <dimen name="mouse_shape_h">156dp</dimen>
-    <dimen name="mouse_cursor_gap">8dp</dimen>
+    <dimen name="mouse_shape_w">96dp</dimen>
+    <dimen name="mouse_shape_h">120dp</dimen>
+    <!-- Pad with the cursor arrow at its left corner: 24dp arrow + 8dp gap + 96dp pad. -->
+    <dimen name="mouse_shape_total_w">128dp</dimen>
     <dimen name="target_min">48dp</dimen>
     <dimen name="file_progress_height">4dp</dimen>
     <dimen name="target_large">56dp</dimen>

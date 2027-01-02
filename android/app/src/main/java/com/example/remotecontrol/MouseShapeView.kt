@@ -3,18 +3,21 @@ package com.example.remotecontrol
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.roundToInt
 
 /**
- * Floating mouse shape for Virtual mouse mode (PR 3).
+ * The Virtual mouse pad (PR 3, D8). The pad and the cursor are one object, as
+ * in the StarDesk reference: the arrow cursor sits at the pad's left corner
+ * with a small gap, and the object's top-left corner is the pointer tip. The
+ * finger drags the pad 1:1 across the screen.
  *
- * A white mouse body on a dark edge: left and right buttons on top, a wheel
- * strip between them for smooth scrolling, and a lower body for relative
- * moves. The shape tells the activity which zone a finger is on. All hit
- * rules live in [SessionUi.mouseZone].
+ * A mouse body on a dark edge: left and right buttons on top, a wheel strip
+ * between them, and a lower body for moves. The pad tells the activity which
+ * zone a finger is on. All hit rules live in [SessionUi.mouseZone].
  */
 class MouseShapeView @JvmOverloads constructor(context: Context, attrs: android.util.AttributeSet? = null) : View(context, attrs) {
 
@@ -26,16 +29,17 @@ class MouseShapeView @JvmOverloads constructor(context: Context, attrs: android.
     private var pressedZone = SessionUi.MouseZone.OUTSIDE
     private var lastX = 0f
     private var lastY = 0f
-
-    // Feedback colors: white at rest, blue for left, amber for right, green
-    // for the wheel strip (middle button).
-    private val idleColor = context.getColor(R.color.rc_text)
-    private val leftColor = context.getColor(R.color.rc_accent)
-    private val rightColor = context.getColor(R.color.rc_warn)
-    private val wheelColor = context.getColor(R.color.rc_ok)
+    private val arrow = context.getDrawable(R.drawable.pointer_arrow)
+    private val arrowSize = resources.getDimension(R.dimen.pointer_size)
+    private val padW = resources.getDimension(R.dimen.mouse_shape_w)
+    private val padPath = Path()
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = context.getColor(R.color.rc_accent)
+        style = Paint.Style.FILL
+    }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = idleColor
+        color = context.getColor(R.color.rc_text)
         style = Paint.Style.FILL
     }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -59,46 +63,67 @@ class MouseShapeView @JvmOverloads constructor(context: Context, attrs: android.
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        fill.color = when (pressedZone) {
-            SessionUi.MouseZone.LEFT -> leftColor
-            SessionUi.MouseZone.RIGHT -> rightColor
-            SessionUi.MouseZone.WHEEL -> wheelColor
-            else -> idleColor
-        }
-        val r = w * 0.42f
+        // Arrow at the left corner; the pad body starts after the gap.
+        val x0 = (w - padW).coerceAtLeast(0f)
+        val r = padW * 0.42f
         // Body.
-        rect.set(0f, 0f, w, h)
+        rect.set(x0, 0f, w, h)
         canvas.drawRoundRect(rect, r, r, fill)
-        // Button split line: the top area boundary.
-        val topH = h * 0.62f
-        canvas.drawLine(0f, topH, w, topH, line)
-        // Wheel strip in the top centre: the middle button and smooth scroll.
-        val wx = w * 0.5f
-        val half = w * 0.10f
+        // Keys: the top part holds left, wheel and right; the rest is the drag body.
+        val topH = h * SessionUi.MOUSE_BUTTON_TOP
+        val wx = x0 + padW * 0.5f
+        val half = padW * SessionUi.MOUSE_WHEEL_HALF
+        // Pressed key feedback: the pressed key glows in the accent color.
+        if (pressedZone == SessionUi.MouseZone.LEFT ||
+            pressedZone == SessionUi.MouseZone.RIGHT ||
+            pressedZone == SessionUi.MouseZone.WHEEL
+        ) {
+            canvas.save()
+            padPath.reset()
+            padPath.addRoundRect(rect, r, r, Path.Direction.CW)
+            canvas.clipPath(padPath)
+            when (pressedZone) {
+                SessionUi.MouseZone.LEFT -> rect.set(x0, 0f, wx - half, topH)
+                SessionUi.MouseZone.RIGHT -> rect.set(wx + half, 0f, w, topH)
+                else -> rect.set(wx - half, h * 0.08f, wx + half, topH - h * 0.08f)
+            }
+            canvas.drawRect(rect, glow)
+            canvas.restore()
+        }
+        // Button split line: below the keys.
+        canvas.drawLine(x0, topH, w, topH, line)
+        // Wheel strip in the top centre.
         rect.set(wx - half, h * 0.08f, wx + half, topH - h * 0.08f)
         canvas.drawRoundRect(rect, half, half, line)
         // Outline.
-        rect.set(0f, 0f, w, h)
+        rect.set(x0, 0f, w, h)
         canvas.drawRoundRect(rect, r, r, edge)
+        // Cursor arrow: tip at the object's top-left corner.
+        val a = arrowSize.roundToInt()
+        arrow?.let {
+            it.setBounds(0, 0, a, a)
+            it.draw(canvas)
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val w = width.toFloat()
         val h = height.toFloat()
+        val padX0 = w - padW
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val z = SessionUi.mouseZone(event.x, event.y, w, h)
+                val z = SessionUi.mouseZone(event.x - padX0, event.y, padW, h)
                 activeZone = z
                 pressedZone = z
                 invalidate()
-                // Raw screen coordinates: the shape moves with the pointer, so
-                // local coordinates would jump and make the pointer move wrong.
                 lastX = event.rawX
                 lastY = event.rawY
                 onZoneDown?.invoke(z)
             }
             MotionEvent.ACTION_MOVE -> {
                 val z = activeZone
+                // Raw screen coordinates: the shape moves under the finger,
+                // so local event.x would feed the shape move back into the drag.
                 val dx = event.rawX - lastX
                 val dy = event.rawY - lastY
                 lastX = event.rawX

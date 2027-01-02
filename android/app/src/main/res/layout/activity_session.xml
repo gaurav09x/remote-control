@@ -16,14 +16,7 @@
             android:layout_height="match_parent"
             android:contentDescription="@string/cd_live_screen" />
 
-        <!-- Floating mouse shape (PR 3): shows with Virtual mouse. -->
-        <com.example.remotecontrol.MouseShapeView
-            android:id="@+id/mouseShape"
-            android:layout_width="@dimen/mouse_shape_w"
-            android:layout_height="@dimen/mouse_shape_h"
-            android:visibility="gone" />
-
-        <!-- Virtual mouse pointer (#262, D3): bigger arrow cursor, drawn above the shape. -->
+        <!-- Virtual mouse pointer (#262, D3): 24 dp arrow cursor, white with a dark edge. -->
         <View
             android:id="@+id/pointerCursor"
             android:layout_width="@dimen/pointer_size"
@@ -32,6 +25,15 @@
             android:clickable="false"
             android:focusable="false"
             android:importantForAccessibility="no"
+            android:visibility="gone" />
+
+        <!-- Virtual mouse pad (PR 3, D8): shows with Virtual mouse. The arrow
+             cursor sits at the left corner with a small gap; the top-left corner
+             of this view is the pointer tip. -->
+        <com.example.remotecontrol.MouseShapeView
+            android:id="@+id/mouseShape"
+            android:layout_width="@dimen/mouse_shape_total_w"
+            android:layout_height="@dimen/mouse_shape_h"
             android:visibility="gone" />
     </FrameLayout>
 
