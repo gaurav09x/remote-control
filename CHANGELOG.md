@@ -27,6 +27,7 @@
 - **Main screen screenshot (#144):** `docs/images/saved-laptops.png` shows the main screen with a saved laptop card, and the README shows it under the session screenshot. Docs only. No code change.
 
 ### Fixed
+- **Python test waited too little for a capture size switch on slow CI:** `test_capture_size_switch_keeps_the_capture_source` in `agent/tests/test_monitor.py` waited 5 s for each `T_CAPTURE_SIZE_RESULT`. The capture thread holds the pipeline lock while it grabs a frame, so on a slow or loaded runner one switch can take longer and the test failed; it failed on `main` too. The wait is now 20 s, with a comment. The test still checks the same result size, host size and that the source is not reopened. No production code change. Test count stays 402 Python.
 - **Host pairing screen showed `[::]` as the address:** with the default
   dual-stack bind the busy socket name is `::`, so `pairing_info()` sent
   `[::]:47800` and the host window Pairing page (and the QR payload) showed

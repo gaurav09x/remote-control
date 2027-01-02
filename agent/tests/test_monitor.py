@@ -239,7 +239,10 @@ def test_capture_size_switch_keeps_the_capture_source(two_monitors, monkeypatch)
     monkeypatch.setattr(base, "close", close)
 
     def poll_until(cond):
-        deadline = time.monotonic() + 5.0
+        # The capture thread holds the pipeline lock for each grab. On a slow
+        # CI runner this can delay one size switch for several seconds, so
+        # wait longer; the result is still checked below.
+        deadline = time.monotonic() + 20.0
         while time.monotonic() < deadline:
             c.poll(0.05)
             if cond():
