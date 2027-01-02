@@ -82,7 +82,8 @@
     <string name="key_quality_high">Q:High</string>
     <string name="cd_quality">Video quality</string>
     <string name="drag_locked">drag locked: tap to release</string>
-    <string name="status_connecting">Connecting...</string>
+    <string name="status_connecting">Connecting...</string>
+    <string name="cd_link_quality">Link quality</string>
     <string name="action_retry">Retry</string>
     <string name="connect_phase_finding">Finding the laptop...</string>
     <string name="connect_phase_handshake">Handshaking with the laptop...</string>

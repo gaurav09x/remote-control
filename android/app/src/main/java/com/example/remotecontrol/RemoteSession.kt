@@ -526,12 +526,17 @@ class RemoteSession(
         pendingQuality = p
     }
 
+    /** The live link summary from `summarizeConnection` (#200, #49). */
+    fun linkSummary(): ConnectionReport {
+        val pings = synchronized(pingHistory) { pingHistory.toList() }
+        return summarizeConnection(pings, framesReceived, framesDropped)
+    }
+
     /** Read-only connection report: ping, jitter, frame loss and a score (#49). */
     fun connectionReport(): String {
-        val pings = synchronized(pingHistory) { pingHistory.toList() }
         val received = framesReceived
         val dropped = framesDropped
-        val r = summarizeConnection(pings, received, dropped)
+        val r = linkSummary()
         val total = received + dropped
         return buildString {
             append("Score: ${r.score}: ${r.reason}\n")

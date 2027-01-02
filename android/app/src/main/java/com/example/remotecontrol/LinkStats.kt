@@ -80,6 +80,13 @@ fun summarizeConnection(
     )
 }
 
+/** Short word and shape for the session link indicator (#200). Word first: not color alone. */
+fun linkQualityMark(score: String): String = when (score) {
+    "Good" -> "\u25CF Good"   // filled circle
+    "Fair" -> "\u25D0 Fair"   // half circle
+    else -> "\u25CB Poor"     // empty circle
+}
+
 /**
  * One line for the main screen: the last ping and path of the last used laptop
  * (#140). Empty when nothing is known yet.

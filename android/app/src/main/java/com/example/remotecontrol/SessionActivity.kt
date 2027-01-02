@@ -73,6 +73,7 @@ class SessionActivity : Activity() {
     private var lastKeyRow: LinearLayout? = null
     private var lastKeyRowCount = 0
     private lateinit var statsText: TextView
+    private var linkQuality: TextView? = null
     private lateinit var session: RemoteSession
     // #177: full stats text for the report dialog; the overlay shows two short lines.
     private var fullStats = ""
@@ -271,6 +272,8 @@ class SessionActivity : Activity() {
         videoContainer = findViewById(R.id.videoContainer)
         surfaceView = findViewById(R.id.surfaceView)
         statsText = findViewById(R.id.statsText)
+        linkQuality = findViewById(R.id.linkQuality)
+        linkQuality?.contentDescription = getString(R.string.cd_link_quality)
         panelZoomText = findViewById(R.id.panelZoomText)
         sideStrip = findViewById(R.id.sideStrip)
         stripMouseButton = findViewById(R.id.stripMouseButton)
@@ -512,6 +515,7 @@ class SessionActivity : Activity() {
         connectRetry.visibility = if (error) View.VISIBLE else View.GONE
         // The overlay is the only status text; clear any old stats or countdown line.
         statsText.text = ""
+        linkQuality?.visibility = View.GONE
         connectOverlay.visibility = View.VISIBLE
     }
 
@@ -863,6 +867,27 @@ class SessionActivity : Activity() {
         updatePanelQualitySelection()
     }
 
+    /** Link indicator in the top bar: word and shape from `summarizeConnection` (#200). */
+    private fun updateLinkQuality() {
+        val view = linkQuality ?: return
+        if (!connected) {
+            view.visibility = View.GONE
+            return
+        }
+        val r = session.linkSummary()
+        view.text = linkQualityMark(r.score)
+        view.setTextColor(
+            getColor(
+                when (r.score) {
+                    "Good" -> R.color.rc_ok
+                    "Fair" -> R.color.rc_warn
+                    else -> R.color.rc_danger
+                },
+            ),
+        )
+        view.visibility = View.VISIBLE
+    }
+
     /** The stats overlay shows two short lines; the report dialog shows the full text (#177). */
     private fun shortStats(text: String): String = text.lines().take(2).joinToString("\n")
 
@@ -1095,6 +1120,7 @@ class SessionActivity : Activity() {
                 if (!destroyed && connected) {
                     fullStats = text
                     statsText.text = shortStats(text)
+                    updateLinkQuality()
                     updateQualityLabel()
                 }
             }

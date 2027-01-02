@@ -244,6 +244,15 @@ insets. The video stays full screen. In the small window (PiP) the controls
 take no insets. Back in a session closes the open sheet first, then moves a
 live session to the small window, else ends the session.
 
+## Link quality indicator (#200)
+
+The session top bar has a `linkQuality` chip. `RemoteSession.linkSummary()` calls
+`summarizeConnection()` (#49), so there is one threshold function only.
+`LinkStats.linkQualityMark()` maps the score to a word and a shape: `● Good`,
+`◐ Fair`, `○ Poor`. The color matches (`rc_ok`, `rc_warn`, `rc_danger`), but the
+word and the shape carry the level on their own (#199). The chip updates in
+`onStats`, at the same rate as `statsText`, and hides with the top bar.
+
 ## Codec fallback (PR 4)
 
 - HELLO lists H.265 only when the phone has a hardware HEVC decoder (API 29+,

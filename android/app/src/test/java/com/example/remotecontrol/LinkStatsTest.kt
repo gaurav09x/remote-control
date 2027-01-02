@@ -126,4 +126,40 @@ class LinkStatsTest {
         assertTrue(lines.contains("FPS: --"))
         assertTrue(lines.contains("E2E p50: -- ms"))
     }
+
+    @Test
+    fun scoreBoundariesUseTheExactThresholds() {
+        // Ping 50 ms is still Good; 51 ms is Fair. Loss 1% and jitter 15 ms are Good edges.
+        assertEquals(
+            "Good",
+            summarizeConnection(listOf(50.0, 50.0), 100, 1).score,
+        )
+        val fairPing = summarizeConnection(listOf(51.0, 51.0), 100, 0)
+        assertEquals("Fair", fairPing.score)
+        assertEquals(
+            "Good",
+            summarizeConnection(listOf(10.0, 25.0), 100, 1).score,
+        )
+        // Jitter over 15 ms, loss over 1% => only Fair.
+        assertEquals(
+            "Fair",
+            summarizeConnection(listOf(10.0, 30.0), 100, 1).score,
+        )
+        // Ping 120 ms is the Fair edge; 121 ms is Poor. Loss 5% is the Fair edge.
+        assertEquals("Fair", summarizeConnection(listOf(120.0, 120.0), 100, 0).score)
+        assertEquals("Poor", summarizeConnection(listOf(121.0, 121.0), 100, 0).score)
+        assertEquals("Fair", summarizeConnection(listOf(10.0, 10.0), 95, 5).score)
+        assertEquals("Poor", summarizeConnection(listOf(10.0, 10.0), 94, 6).score)
+    }
+
+    @Test
+    fun linkQualityMarkUsesAWordAndAShape() {
+        assertTrue(linkQualityMark("Good").contains("Good"))
+        assertTrue(linkQualityMark("Fair").contains("Fair"))
+        assertTrue(linkQualityMark("Poor").contains("Poor"))
+        // Each level has its own shape as well as the word.
+        assertEquals(3, setOf(
+            linkQualityMark("Good"), linkQualityMark("Fair"), linkQualityMark("Poor"),
+        ).size)
+    }
 }
