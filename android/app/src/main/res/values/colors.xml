@@ -20,5 +20,7 @@
     <color name="rc_ripple">#33FFFFFF</color>
     <color name="rc_glare">#4DFFFFFF</color>
     <color name="rc_panel">#EB191C21</color>
+    <!-- Top bar and right strip: the same panel color at 80% so the video shows through. -->
+    <color name="rc_panel_glass">#CC191C21</color>
     <color name="rc_overlay">#99000000</color>
 </resources>

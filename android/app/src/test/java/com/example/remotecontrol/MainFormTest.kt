@@ -181,6 +181,22 @@ class MainFormTest {
     }
 
     @Test
+    fun onboardingShowsOnlyWithoutSavedLaptop() {
+        assertTrue(Onboarding.showFirstRun(false, false))
+        assertFalse(Onboarding.showFirstRun(true, false))
+        assertFalse(Onboarding.showFirstRun(false, true))
+        assertFalse(Onboarding.showFirstRun(true, true))
+    }
+
+    @Test
+    fun onboardingAddressUsesFilledHostAndPort() {
+        assertEquals("192.168.1.20" to 47800, Onboarding.addressEntry(" 192.168.1.20 ", "47800"))
+        assertEquals("192.168.1.20" to DEFAULT_HOST_PORT, Onboarding.addressEntry("192.168.1.20", ""))
+        assertEquals("192.168.1.20" to DEFAULT_HOST_PORT, Onboarding.addressEntry("192.168.1.20", "0"))
+        assertNull(Onboarding.addressEntry("  ", "47800"))
+    }
+
+    @Test
     fun oldSingleSavedEntryFillsTheForm() {
         // An old single saved entry has the defaults added by later versions.
         val old = Saved(host = "192.168.1.20", port = 47800, code = "abcdef", hostId = "0123456789abcdef")

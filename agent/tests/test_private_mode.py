@@ -11,7 +11,13 @@ import pytest
 from remotecontrol.client import PhoneClient
 from remotecontrol.host import Host, HostConfig
 from remotecontrol.injector import RecordingInjector
-from remotecontrol.private_mode import PrivateMode, _TkBlanker
+from remotecontrol.private_mode import (
+    PrivateMode,
+    _default_blanker,
+    _default_muter,
+    _LinuxMute,
+    _TkBlanker,
+)
 from remotecontrol.protocol import (
     T_PRIVATE,
     ProtocolError,
@@ -262,3 +268,66 @@ def test_host_turns_private_mode_on_from_phone_and_off_on_disconnect():
     finally:
         h.stop()
         assert h.private is False
+
+
+class FakeRun:
+    """Records each tool command. A missing tool raises FileNotFoundError."""
+
+    def __init__(self, missing=(), fail=()):
+        self.missing = set(missing)
+        self.fail = set(fail)
+        self.commands = []
+
+    def __call__(self, args):
+        self.commands.append(list(args))
+        if args[0] in self.missing:
+            raise FileNotFoundError(args[0])
+        code = 1 if args[0] in self.fail else 0
+        return types.SimpleNamespace(returncode=code)
+
+
+def test_linux_mute_uses_pactl_for_on_and_off():
+    run = FakeRun()
+    mute = _LinuxMute(run=run)
+    mute(True)
+    mute(False)
+    assert run.commands == [
+        ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1"],
+        ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"],
+    ]
+
+
+def test_linux_mute_falls_back_to_amixer_when_pactl_is_missing():
+    run = FakeRun(missing=("pactl",))
+    _LinuxMute(run=run)(True)
+    assert run.commands == [
+        ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1"],
+        ["amixer", "-q", "sset", "Master", "mute"],
+    ]
+
+
+def test_linux_mute_keeps_state_and_logs_when_no_tool_works(monkeypatch, tmp_path):
+    run = FakeRun(missing=("pactl",), fail=("amixer",))
+    log_path = tmp_path / "host.log"
+    monkeypatch.setenv("RC_PAIRING_FILE", str(tmp_path / "pairing.json"))
+    blanker = FakeBlanker()
+    pm = PrivateMode(blanker=blanker, muter=_LinuxMute(run=run))
+    assert pm.set(True) is True
+    assert pm.active is True
+    assert blanker.starts == 1
+    assert log_path.exists()
+    text = log_path.read_text(encoding="utf-8")
+    assert "private mode mute" in text
+    assert "amixer failed with code 1" in text
+    assert pm.set(False) is True
+
+
+def test_default_backends_on_linux(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert isinstance(_default_blanker(), _TkBlanker)
+    assert isinstance(_default_muter(), _LinuxMute)
+
+
+def test_default_backends_on_macos_stay_off(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert _default_muter()(True) is None

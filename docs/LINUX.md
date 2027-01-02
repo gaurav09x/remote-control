@@ -71,6 +71,10 @@ Pairing data is stored owner-only in
   cannot capture or inject input.
 - `--bind 0.0.0.0` makes the host reachable by every device that can
   route to it. Use it only on networks you trust, or over Tailscale.
+- Private mode blanks the screen and mutes sound on Linux too (#95).
+  Sound uses `pactl` (PulseAudio/PipeWire) or `amixer` (ALSA); if neither
+  works the mode stays on and a line is added to `host.log`. The blank
+  window needs a graphical session with tkinter.
 - There is no Linux autostart helper yet; start the host by hand, or wrap
   the command above in a systemd user service that runs after your
   graphical session starts.

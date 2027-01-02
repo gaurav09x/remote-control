@@ -86,6 +86,15 @@
             android:textSize="@dimen/text_body"
             android:visibility="gone" />
 
+        <TextView
+            android:id="@+id/laptopSummary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:textColor="@color/rc_dim"
+            android:textSize="@dimen/text_body"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/form"
             android:layout_width="match_parent"
@@ -516,13 +525,39 @@
                 android:textSize="@dimen/text_body" />
 
             <Button
-                android:id="@+id/aboutButton"
+                android:id="@+id/statusHelpButton"
                 style="@style/ButtonGhost"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_1"
+                android:text="@string/action_show_help"
+                android:visibility="gone" />
+
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_2"
-                android:text="@string/action_about"
-                android:contentDescription="@string/cd_about" />
+                android:layout_marginTop="@dimen/space_3"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/helpButton"
+                    style="@style/ButtonGhost"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/action_help"
+                    android:contentDescription="@string/cd_help" />
+
+                <Button
+                    android:id="@+id/aboutButton"
+                    style="@style/ButtonGhost"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/space_2"
+                    android:layout_weight="1"
+                    android:text="@string/action_about"
+                    android:contentDescription="@string/cd_about" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>
