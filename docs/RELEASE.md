@@ -16,6 +16,11 @@ Use `MAJOR.MINOR.PATCH`. For a new feature series, raise `MINOR` and set
 2. Add a new `## 0.10.0 — unreleased` heading with empty `### Added` and
    `### Fixed` sections for the next release.
 3. Check that every user-visible change since the last tag has one short line.
+4. The release workflow publishes the section that matches the tag as the
+   GitHub release body. The tag version must match a
+   `## X.Y.Z — date` heading exactly, for example tag `v0.9.0` and heading
+   `## 0.9.0 — 2027-01-02`. If the section is missing or empty, the release
+   step fails and no release is made.
 
 ## 3. Bump the versions
 
@@ -83,8 +88,12 @@ In GitHub Actions, open **Release** (`Signed release APK`). It runs on the
 2. Decodes `KEYSTORE_BASE64` to `android/remotecontrol-release.jks`.
 3. Runs `./gradlew --no-daemon assembleRelease`.
 4. Uploads the APK artifact `remotecontrol-release-apk`.
-5. Publishes the GitHub release with `app-release.apk` and generated release
-   notes.
+5. Cuts the section for the tag from `CHANGELOG.md` into `release-notes.md`.
+   The tag version must match a `## X.Y.Z — date` heading, for example tag
+   `v0.9.0` and heading `## 0.9.0 — 2027-01-02`. If the section is missing or
+   empty, the step fails and the job stops before the release.
+6. Publishes the GitHub release with `app-release.apk` and the body from
+   `release-notes.md`, so the release notes match `CHANGELOG.md`.
 
 If the job fails on the secret check, set the missing repository secrets in
 GitHub under **Settings > Secrets and variables > Actions**. The names are
@@ -96,7 +105,8 @@ private; never commit them or paste them in an issue. The local keystore file
 
 1. Open the GitHub release and check that the asset `app-release.apk` is
    attached and that the title is `vX.Y.Z`.
-2. Check the release notes list the changes from `CHANGELOG.md`.
+2. Check the release notes match the section for this version in
+   `CHANGELOG.md`.
 3. Install the APK on a phone. Check the About dialog shows the new version.
 4. Check the Python package version:
 
