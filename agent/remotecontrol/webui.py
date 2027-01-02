@@ -42,6 +42,10 @@ BODY = """
           <span class="chip chip-soft" id="statusChip"><span class="dot dot-ok"></span><span id="statusChipText">Running</span></span>
         </div>
         <div class="content">
+          <div class="dcard hide" id="problemCard">
+            <div class="dhead">Needs attention</div>
+            <div id="problemList" class="mt8"></div>
+          </div>
           <div class="statgrid">
             <div class="stat"><div class="lab">{i:ActivityIcon:15}Frame rate</div><div class="num"><span id="fps">0</span></div></div>
             <div class="stat"><div class="lab">{i:Time04Icon:15}Encode</div><div class="num"><span id="encMs">0</span><span class="unit">ms</span></div></div>
@@ -150,7 +154,7 @@ BODY = """
           </div>
         </div>
         <div class="content">
-          <div class="cols" style="grid-template-columns:minmax(0,1fr) 320px">
+          <div class="cols">
             <div class="col">
               <div class="vprev">
                 <span class="live"><span class="dot" id="sessDot"></span><span id="sessLive">Local view</span></span>
@@ -211,7 +215,7 @@ BODY = """
           <span class="chip chip-soft">Read only</span>
         </div>
         <div class="content">
-          <div class="cols" style="grid-template-columns:minmax(0,1fr) 320px">
+          <div class="cols">
             <div class="col">
               <div class="dcard">
                 <div class="dhead">Host behaviour</div>
@@ -254,6 +258,7 @@ BODY = """
   <button id="approvePhone" type="button">Approve</button>
   <button id="denyPhone" type="button" style="margin-left:8px">Deny</button>
 </div>
+<div class="notice warn hide" id="stateError" style="position:fixed;left:232px;bottom:16px;max-width:420px;z-index:8">The host did not answer. The window tries again every second.</div>
 <div class="notice warn hide" id="toast" style="position:fixed;right:16px;bottom:16px;max-width:340px;z-index:9"></div>
 """
 
@@ -332,6 +337,23 @@ SCRIPT = r"""(function () {
     document.title = 'Remote Control - ' + s.hostName;
     set('ver', s.version);
     set('hostName', s.hostName);
+    var names = { status: 'Status', pairing: 'Pairing', session: 'Session', settings: 'Settings' };
+    var probs = s.problems || [];
+    var box = $('problemList');
+    if (box) {
+      box.innerHTML = '';
+      probs.forEach(function (it) {
+        var row = document.createElement('div');
+        row.className = 'prob';
+        var b = document.createElement('div');
+        b.className = 'body'; b.style.fontWeight = '600';
+        b.textContent = (names[it.screen] || 'Status') + ': ' + it.title;
+        var c = document.createElement('div');
+        c.className = 'cap'; c.textContent = it.text;
+        row.appendChild(b); row.appendChild(c); box.appendChild(row);
+      });
+      show('problemCard', probs.length > 0);
+    }
     set('sidePort', c.port);
     set('sideBind', c.bind === '0.0.0.0' ? 'LAN' : c.bind);
     var paused = s.state === 'paused', stopped = s.state === 'stopped';
@@ -445,8 +467,10 @@ SCRIPT = r"""(function () {
     busy = true;
     window.pywebview.api.state().then(function (s) {
       busy = false;
+      if (s && s.error) { show('stateError', true); return; }
+      show('stateError', false);
       try { render(s); } catch (e) { toast('Window update error: ' + e.message); }
-    }).catch(function () { busy = false; });
+    }).catch(function () { busy = false; show('stateError', true); });
   }
 
   function call(name) {

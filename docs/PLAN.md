@@ -162,9 +162,9 @@ is off when Windows says reduce motion.
 - H2. Quick Launch allowlist page (with F): a list of allowed apps and
   folders, an Add row and a Remove button. Read only until the allowlist is
   saved by the host.
-- H3. Empty and error states: each card names what is missing and the next
+- [x] H3. Empty and error states: each card names what is missing and the next
   step in common words. A failed action shows a toast at the bottom right.
-- H4. Window size: keep the two-column layout down to 1000 px (the min
+- [x] H4. Window size: keep the two-column layout down to 1000 px (the min
   size). The QR code shrinks to 160 px under 1120 px.
 
 Checks: `agent/tests/test_window.py`, one real run of the window on Windows,

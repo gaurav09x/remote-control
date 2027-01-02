@@ -199,7 +199,34 @@ def state_payload(host, *, running: bool = True, keep_awake: Optional[bool] = No
         "approval": _pending_approval(host),
         # File receive progress (#138): active transfer or None.
         "transfer": transfer_row(getattr(host, "files", None)),
+        # Empty and error states (H3): what is missing and the next step.
+        "problems": host_problems(
+            info, snap, cfg, running=running, helper_port=int(info.get("helper_port", 0) or 0)
+        ),
     }
+
+
+def host_problems(info, snap, cfg, *, running: bool = True, helper_port: int = 0) -> list[dict]:
+    """Empty states in common words (H3): one row per gap, with the next step.
+
+    Each row has ``screen`` (the page to open), ``title`` (what is missing)
+    and ``text`` (the next step). A healthy host returns an empty list.
+    """
+    rows: list[tuple[str, str, str]] = []
+    if not running:
+        rows.append(("status", "The host is stopped.", "Start the host again to let a phone connect."))
+    if not str(info.get("address", "")).strip():
+        rows.append(("pairing", "No LAN address found.", "Connect the laptop to a network, then open Pairing again."))
+    encoder = str(snap.get("encoder") or (cfg.encoder if cfg is not None else "") or "")
+    if not encoder:
+        rows.append(("settings", "The encoder is not known yet.", "Wait for the first frame, or check the --encoder value."))
+    if cfg is not None and not str(cfg.capture or ""):
+        rows.append(("settings", "The capture source is not known.", "Start the host with --capture auto or a named source."))
+    if cfg is not None and not (cfg.width and cfg.height):
+        rows.append(("settings", "The screen size is not known.", "Start the host with --width and --height."))
+    if not int(helper_port or 0):
+        rows.append(("pairing", "The wake helper is off.", "Start the helper with --helper-port to wake the laptop from the phone."))
+    return [{"screen": s, "title": title, "text": text} for s, title, text in rows]
 
 
 # ---------------------------------------------------------------------------
@@ -302,6 +329,14 @@ svg { display: block; flex: 0 0 auto; }
 .stat .unit { font-size: 13px; font-weight: 600; color: var(--dim); margin-left: 4px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; }
 .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* H4: keep the two-column layout down to the 1000 px minimum width.
+   The side column narrows before anything stacks. */
+@media (max-width: 1120px) {
+  .cols { grid-template-columns: minmax(0, 1fr) 272px; gap: 12px; }
+  .statgrid { gap: 10px; }
+  .stat { padding: 12px 14px; }
+  .stat .num { font-size: 24px; line-height: 30px; }
+}
 
 /* Buttons */
 .dbtnrow { display: flex; gap: 10px; align-items: center; }
@@ -316,10 +351,12 @@ svg { display: block; flex: 0 0 auto; }
 
 /* Pairing (D2) */
 .pairgrid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
-@media (max-width: 1120px) {
-  .pairgrid { grid-template-columns: 240px minmax(0, 1fr); gap: 14px; }
-}
 .qrbig { width: 240px; height: 240px; background: #fff; border-radius: 10px; padding: 10px; display: grid; gap: 0; }
+/* H4: under 1120 px the QR code shrinks to 160 px and its column to 160 px. */
+@media (max-width: 1120px) {
+  .pairgrid { grid-template-columns: 160px minmax(0, 1fr); gap: 14px; }
+  .qrbig { width: 160px; height: 160px; }
+}
 .qrbig i { display: block; background: transparent; }
 .qrbig i.b { background: #0e1013; }
 .qrwrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -341,6 +378,11 @@ svg { display: block; flex: 0 0 auto; }
 .setrow:first-child { border-top: none; }
 .setrow .cap { margin-top: 2px; }
 .readonly { display: inline-flex; align-items: center; justify-content: center; min-width: 92px; height: 36px; padding: 0 12px; border-radius: var(--r-input); background: var(--surface-hi); border: 1px solid var(--line); font-weight: 600; font-size: 13px; }
+
+/* Empty state rows (H3) */
+.prob { padding: 8px 0; border-top: 1px solid rgba(46,51,60,0.7); }
+.prob:first-child { border-top: none; padding-top: 0; }
+.prob .cap { margin-top: 2px; }
 
 /* Notice line */
 .notice { border-radius: var(--r-input); padding: 10px 14px; border: 1px solid #244a33; background: rgba(18,36,26,0.6); color: #a9d9b8; font-size: 12.5px; }

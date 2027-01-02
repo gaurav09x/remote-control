@@ -11,6 +11,7 @@ from remotecontrol.window import (
     HostBridge,
     format_code,
     format_host_id,
+    host_problems,
     icon_svg,
     mbps,
     page_html,
@@ -121,10 +122,11 @@ def test_pairing_page_fits_long_code_at_minimum_window_width():
     long_rule = re.search(r"\.codebig\.long\s*\{([^}]*)\}", CSS).group(1)
     size = float(re.search(r"font-size:\s*([\d.]+)px", long_rule).group(1))
     spacing = float(re.search(r"letter-spacing:\s*([\d.]+)em", long_rule).group(1))
-    narrow = re.search(r"@media\s*\(max-width:\s*(\d+)px\)\s*\{(.*?)\n\}", CSS, re.S)
-    assert narrow and int(narrow.group(1)) >= 1000
-    qr_col = int(re.search(r"\.pairgrid\s*\{[^}]*grid-template-columns:\s*(\d+)px", narrow.group(2)).group(1))
-    gap = int(re.search(r"\.pairgrid\s*\{[^}]*gap:\s*(\d+)px", narrow.group(2)).group(1))
+    blocks = re.findall(r"@media\s*\(max-width:\s*(\d+)px\)\s*\{(.*?)\n\}", CSS, re.S)
+    narrow = next((b for b in blocks if ".pairgrid" in b[1]), None)
+    assert narrow and int(narrow[0]) >= 1000
+    qr_col = int(re.search(r"\.pairgrid\s*\{[^}]*grid-template-columns:\s*(\d+)px", narrow[1]).group(1))
+    gap = int(re.search(r"\.pairgrid\s*\{[^}]*gap:\s*(\d+)px", narrow[1]).group(1))
     # Width at the 1000 px minimum: window - side bar - content padding - card
     # padding and border - scroll bar - QR column - grid gap.
     column = 1000 - 217 - 56 - 34 - 8 - qr_col - gap
@@ -304,3 +306,72 @@ def test_startup_shortcut_helper_is_false_on_non_windows_or_missing(tmp_path, mo
     (startup / "RemoteControl host.lnk").write_bytes(b"x")
     if __import__("sys").platform == "win32":
         assert _startup_shortcut_exists() is True
+
+
+def test_problems_empty_for_a_healthy_host_and_explained_when_missing():
+    """H3: an empty state names what is missing and the next step in common words."""
+    from remotecontrol.webui import SCRIPT
+    from remotecontrol.window import CSS
+
+    h = _host()
+    try:
+        s = state_payload(h)
+        assert s["problems"] == []
+        # A stopped host says so and tells the user what to do.
+        stopped = state_payload(h, running=False)
+        assert any(p["screen"] == "status" and "stopped" in p["title"].lower() for p in stopped["problems"])
+        # No LAN address: the Pairing page tells the user to connect a network.
+        no_addr = host_problems({"address": ""}, {}, h.cfg, running=True, helper_port=47822)
+        assert [p["screen"] for p in no_addr] == ["pairing"]
+        assert "network" in no_addr[0]["text"].lower()
+        # Wake helper off: Pairing tells the user how to start it.
+        off = host_problems({"address": "10.0.0.2:47800"}, {}, h.cfg, running=True, helper_port=0)
+        assert [p["screen"] for p in off] == ["pairing"]
+        assert "--helper-port" in off[0]["text"]
+        # No capture source and no screen size: Settings names the flag.
+        bad = host_problems({"address": "10.0.0.2:47800"}, {}, _Cfg("", 0, 0), running=True, helper_port=47822)
+        texts = " ".join(p["text"] for p in bad)
+        assert "--capture auto" in texts and "--width" in texts
+        assert all(p["screen"] == "settings" for p in bad)
+        # Every row has a short title and a next step.
+        for p in no_addr + off + bad:
+            assert p["title"].endswith(".") and p["text"] and len(p["title"]) < 60
+    finally:
+        h.stop()
+    # The page draws the card from the state list and shows it only when a row exists.
+    assert 'id="problemCard"' in BODY and 'id="problemList"' in BODY
+    assert "show('problemCard', probs.length > 0)" in SCRIPT
+    assert ".prob {" in CSS
+
+
+class _Cfg:
+    def __init__(self, capture, width, height):
+        self.capture = capture
+        self.width = width
+        self.height = height
+        self.encoder = ""
+
+
+
+def test_window_keeps_two_columns_and_shrinks_qr_under_1120():
+    """H4: two columns down to the 1000 px minimum; QR 160 px under 1120 px."""
+    import re
+
+    from remotecontrol.webui import BODY
+    from remotecontrol.window import CSS
+
+    blocks = re.findall(r"@media\s*\(max-width:\s*(\d+)px\)\s*\{(.*?)\n\}", CSS, re.S)
+    # QR code and its column are 160 px in the narrow block.
+    qr_block = next(b[1] for b in blocks if ".qrbig" in b[1])
+    assert re.search(r"\.qrbig\s*\{[^}]*width:\s*160px[^}]*height:\s*160px", qr_block)
+    assert re.search(r"\.pairgrid\s*\{[^}]*grid-template-columns:\s*160px", qr_block)
+    assert 1120 in [int(b[0]) for b in blocks]
+    # The two-column grid keeps a side column of at least 240 px at 1000 px wide,
+    # and no media rule stacks it into one column at the minimum width.
+    cols_block = next(b[1] for b in blocks if ".cols" in b[1])
+    side = int(re.search(r"\.cols\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*(\d+)px", cols_block).group(1))
+    assert side >= 240
+    assert not re.search(r"\.cols\s*\{[^}]*grid-template-columns:\s*(?:1fr|minmax\(0,\s*1fr\))\s*;", CSS)
+    assert all(int(b[0]) >= 1000 for b in blocks if ".cols" in b[1])
+    # No page hard-codes the old 320 px side column inline, which would beat the rule.
+    assert 'grid-template-columns:minmax(0,1fr) 320px' not in BODY
