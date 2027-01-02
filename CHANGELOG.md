@@ -27,6 +27,8 @@
 - **Main screen screenshot (#144):** `docs/images/saved-laptops.png` shows the main screen with a saved laptop card, and the README shows it under the session screenshot. Docs only. No code change.
 
 ### Fixed
+- **Android reconnect loop on a still screen:** the 3 s video watchdog ended the session and reconnected when the laptop screen was still, because the host sends no video while the picture does not change, and every reconnect reset the 20 s idle timer so the loop repeated every ~4 s. The app now treats any valid packet from the host as proof of life: `linkWatchdogExpired` checks `lastHostNs`, which every opened packet updates, and the host answers the phone's PING with PONG every 500 ms even on a still screen. PING also runs from the input loop, so slow decoding on a low-end phone does not let the host time out the session. The network callback now reconnects only when the default network really changes. `IdleWatchdogTest.kt` updated (2 tests; counts stay 402 Python / 178 JVM). Not checked on a real phone.
+- **No virtual cursor in simple touch mode:** the session screen drew a `pointerCursor` arrow at the `T_CURSOR` echo position in direct touch mode. That overlay is removed (view, fields, callback code and `SessionUi.pointerShown` / `pointerPosition`). The arrow cursor now exists only in Virtual mouse mode, where `MouseShapeView` draws it at the pad tip. `SessionUiTest.kt` updated (41 tests; 178 JVM total). `docs/SCREEN_AND_POINTER.md` records the rule. Not checked on a real phone.
 - **Host pairing screen showed `[::]` as the address:** with the default
   dual-stack bind the busy socket name is `::`, so `pairing_info()` sent
   `[::]:47800` and the host window Pairing page (and the QR payload) showed

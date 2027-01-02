@@ -4,25 +4,25 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** JVM tests for the video stall watchdog while the phone is idle (T_IDLE). */
+/** JVM tests for the link watchdog: a still screen stays alive while host PONGs arrive. */
 class IdleWatchdogTest {
     private val sec = 1_000_000_000L
 
     @Test
-    fun watchdogFiresAfterThreeSecondsWithoutVideoWhenActive() {
+    fun watchdogFiresAfterThreeSecondsWithoutHostPackets() {
         val last = 10 * sec
-        assertFalse(videoWatchdogExpired(last + 2 * sec, last, false))
-        assertTrue(videoWatchdogExpired(last + 4 * sec, last, false))
+        assertFalse(linkWatchdogExpired(last + 2 * sec, last))
+        assertFalse(linkWatchdogExpired(last + 3 * sec, last))
+        assertTrue(linkWatchdogExpired(last + 3 * sec + 1, last))
+        assertTrue(linkWatchdogExpired(last + 4 * sec, last))
     }
 
     @Test
-    fun watchdogIsOffWhileIdleAndOnWhenNoVideoSeenYet() {
+    fun watchdogWaitsForFirstHostPacketAndRestartsOnEveryPacket() {
         val last = 10 * sec
-        // Idle: the host pauses frames, so no video for a long time is fine.
-        assertFalse(videoWatchdogExpired(last + 60 * sec, last, true))
-        // Wake resets lastVideoNs to 0, then to the wake time: 3 s window again.
-        assertFalse(videoWatchdogExpired(last + 1 * sec, 0L, false))
-        assertFalse(videoWatchdogExpired(last + 2 * sec, last + 1 * sec, false))
-        assertTrue(videoWatchdogExpired(last + 5 * sec, last + 1 * sec, false))
+        assertFalse(linkWatchdogExpired(last + 60 * sec, 0L))
+        // Any host packet moves lastHostNs: PONG, T_CURSOR or video.
+        assertFalse(linkWatchdogExpired(last + 4 * sec, last + 2 * sec))
+        assertTrue(linkWatchdogExpired(last + 5 * sec + 1, last + 2 * sec))
     }
 }

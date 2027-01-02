@@ -37,11 +37,12 @@ class ClipboardRetry(val payload: ByteArray, val sentNs: Long) {
     fun retryDue(nowNs: Long, retryNs: Long): Boolean = nowNs - sentNs >= retryNs
 }
 
-/** Video stall watchdog: true when no video arrived for 3 s and the phone
- *  is not idle. While idle the host sends no frames on purpose (T_IDLE),
- *  so the watchdog is off. */
-fun videoWatchdogExpired(nowNs: Long, lastVideoNs: Long, idle: Boolean): Boolean =
-    !idle && lastVideoNs > 0 && nowNs - lastVideoNs > 3_000_000_000L
+/** Link watchdog: true when no valid packet from the host arrived for 3 s.
+ *  The phone pings every 500 ms and the host answers with PONG even when the
+ *  laptop screen is still and the host sends no video, so a still screen does
+ *  not look like a dead link. */
+fun linkWatchdogExpired(nowNs: Long, lastHostNs: Long): Boolean =
+    lastHostNs > 0 && nowNs - lastHostNs > 3_000_000_000L
 
 /**
  * Phone-side remote session: UDP transport, handshake, video reassembly and
@@ -193,7 +194,7 @@ class RemoteSession(
     private var lastFrameId = -1
     private val frameGate = SessionUi.FrameGate()
     @Volatile
-    private var lastVideoNs = 0L
+    private var lastHostNs = 0L
     private var lastRenderedNs = 0L
     private var lastKeyframeReqNs = 0L
     private var clockOffsetNs = Long.MIN_VALUE // host clock minus client clock
@@ -726,7 +727,7 @@ class RemoteSession(
                 requestCodecSwitch(CODEC_H264)
                 null
             }
-            lastVideoNs = System.nanoTime()
+            lastHostNs = System.nanoTime()
             lastInputNs = System.nanoTime()
             idle = false
             listener.onConnected(screenWidth, screenHeight, screenFps, handshakeMs)
@@ -749,11 +750,12 @@ class RemoteSession(
                     socket.receive(pkt)
                 } catch (_: SocketTimeoutException) {
                     maybePing()
-                    // No video for 3 s: the path died (network switch, host
-                    // restart, NAT reset). End this session so the Activity
-                    // can reconnect.
-                    if (videoWatchdogExpired(System.nanoTime(), lastVideoNs, idle)) {
-                        throw java.io.IOException("No video from the laptop for 3 seconds. Check the Wi-Fi connection.")
+                    // No packet from the host for 3 s: the path died (network
+                    // switch, host restart, NAT reset). PONG replies keep a
+                    // still screen alive. End this session so the Activity can
+                    // reconnect.
+                    if (linkWatchdogExpired(System.nanoTime(), lastHostNs)) {
+                        throw java.io.IOException("No answer from the laptop for 3 seconds. Check the Wi-Fi connection.")
                     }
                     continue
                 }
@@ -784,9 +786,10 @@ class RemoteSession(
         } catch (_: Exception) {
             return
         }
+        // Any valid packet proves the link is alive: PONG, video, cursor echo.
+        lastHostNs = recvNs
         when (pkt.type) {
             T_VIDEO, T_VIDEO_FEC -> {
-                lastVideoNs = System.nanoTime()
                 val beforeRecovered = reassembler.recovered
                 val frame = try {
                     reassembler.add(pkt, payload)
@@ -1069,6 +1072,7 @@ class RemoteSession(
         }
     }
 
+    @Synchronized
     private fun maybePing() {
         val now = System.nanoTime()
         if (now - lastPingSentNs < 500_000_000L) return
@@ -1108,9 +1112,8 @@ class RemoteSession(
     private fun sendIdle(value: Boolean) {
         if (!keysReady) return
         idle = value
-        // While idle the host sends no video on purpose. On wake, start a
-        // fresh 3 s window so the host can send the first keyframe.
-        lastVideoNs = if (value) 0L else System.nanoTime()
+        // While idle the host pauses video; link liveness still comes from
+        // PONG replies to the phone's pings.
         try {
             sendRaw(c2h.seal(T_IDLE, packIdle(value)))
         } catch (_: Exception) {
@@ -1152,6 +1155,7 @@ class RemoteSession(
                 }
             }
             maybeSendFeedback(System.nanoTime())
+            maybePing()
             val clipSet = pendingClipboardSet
             if (clipSet != null) {
                 pendingClipboardSet = null
