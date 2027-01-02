@@ -57,6 +57,11 @@ class QrScanActivity : Activity(), SurfaceHolder.Callback {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
         setContentView(R.layout.activity_qr_scan)
+        // #175: edge-to-edge; the top and bottom bars stay clear of the system bars.
+        EdgeToEdge.enable(window)
+        val qrRoot = findViewById<View>(R.id.qrPreview)
+        EdgeToEdge.padForSystemBars(qrRoot, findViewById(R.id.qrTopBar), EDGE_TOP or EDGE_LEFT or EDGE_RIGHT)
+        EdgeToEdge.padForSystemBars(qrRoot, findViewById(R.id.qrBottomBar), EDGE_BOTTOM or EDGE_LEFT or EDGE_RIGHT)
         previewView = findViewById(R.id.qrPreview)
         statusText = findViewById(R.id.qrStatus)
         torchButton = findViewById(R.id.qrTorch)

@@ -266,6 +266,7 @@ class SessionActivity : Activity() {
         }
         setContentView(R.layout.activity_session)
         enterFullscreen()
+        setupSystemInsets()
 
         videoContainer = findViewById(R.id.videoContainer)
         surfaceView = findViewById(R.id.surfaceView)
@@ -1363,6 +1364,32 @@ class SessionActivity : Activity() {
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         applyFullscreenFlags()
+    }
+
+    // #175: edge-to-edge. The video stays full screen; the controls take the
+    // system bar and cutout size as padding, so no control sits under a bar.
+    private fun setupSystemInsets() {
+        EdgeToEdge.enable(window)
+        val root = findViewById<View>(android.R.id.content)
+        val targets = listOf(
+            findViewById<View>(R.id.sessionTopBar) to (EDGE_TOP or EDGE_LEFT or EDGE_RIGHT),
+            findViewById<View>(R.id.sideStrip) to EDGE_ALL,
+            findViewById<View>(R.id.panelSheet) to EDGE_ALL,
+            findViewById<View>(R.id.filesSheet) to (EDGE_BOTTOM or EDGE_LEFT or EDGE_RIGHT),
+            findViewById<View>(R.id.statsText) to (EDGE_TOP or EDGE_RIGHT),
+            findViewById<View>(R.id.dragMarker) to EDGE_TOP,
+            findViewById<View>(R.id.connectOverlay) to EDGE_ALL,
+        )
+        val base = targets.map { it.first to EdgeToEdge.paddingOf(it.first) }
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val raw = WindowUi.overlayInsets(EdgeToEdge.insets(v), inPip)
+            targets.forEachIndexed { i, (view, edges) ->
+                val p = WindowUi.pad(base[i].second, raw, edges)
+                view.setPadding(p.left, p.top, p.right, p.bottom)
+            }
+            v.onApplyWindowInsets(insets)
+        }
+        root.requestApplyInsets()
     }
 
     /** Full screen on hides the system bars; off shows them for the panel and keyboard. */

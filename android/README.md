@@ -45,6 +45,21 @@ The stats overlay shows fps, frames dropped, keyframe count/requests, ping,
 input RTT, decode p50, end-to-end p50, received bitrate, screen size and
 decoder errors.
 
+## System bars and the back gesture (#175)
+
+All three screens draw edge to edge. The system bar and camera cutout size
+is added to the padding of each screen's content, so no control sits under a
+system bar. On the session screen the video stays full screen; the top bar,
+the right strip, the panel sheet, the Files sheet, the stats line and the
+drag marker move clear of the bars. In the small window the video takes no
+insets.
+
+Back gesture rule in a session: Back first closes the Files sheet or the
+panel when one is open. Else, when the phone supports a small window, Back
+moves the live session to the small window (it stays connected). Else Back
+ends the session. Predictive back is on in the manifest
+(`enableOnBackInvokedCallback`).
+
 ## Build
 
 Needs JDK 17 and an Android SDK with platform 35 and build-tools 35.0.0.

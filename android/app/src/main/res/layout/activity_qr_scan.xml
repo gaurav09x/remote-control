@@ -11,6 +11,7 @@
         android:contentDescription="@string/cd_qr_preview" />
 
     <LinearLayout
+        android:id="@+id/qrTopBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
@@ -63,6 +64,7 @@
         android:layout_gravity="center" />
 
     <LinearLayout
+        android:id="@+id/qrBottomBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"

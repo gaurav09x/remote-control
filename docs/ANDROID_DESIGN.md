@@ -232,6 +232,16 @@ and project link (accent, tappable).
 - Status lines always say what to do next, for example a scan hint or a
   retry message. A state never uses color alone.
 
+## System bars and insets (#175)
+
+All three screens draw edge to edge with `EdgeToEdge.enable()`. System bar and
+cutout size is added to the view's own padding, never used in place of it:
+the rules are `WindowUi.pad()` and `WindowUi.overlayInsets()`. The main
+scroll content, the QR top and bottom bars, and the session controls take the
+insets. The video stays full screen. In the small window (PiP) the controls
+take no insets. Back in a session closes the open sheet first, then moves a
+live session to the small window, else ends the session.
+
 ## Codec fallback (PR 4)
 
 - HELLO lists H.265 only when the phone has a hardware HEVC decoder (API 29+,

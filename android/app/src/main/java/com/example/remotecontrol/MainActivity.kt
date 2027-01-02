@@ -57,6 +57,11 @@ class MainActivity : Activity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
         setContentView(R.layout.activity_main)
+        // #175: edge-to-edge; the scroll content stays clear of the system bars.
+        EdgeToEdge.enable(window)
+        EdgeToEdge.padForSystemBars(
+            findViewById(R.id.mainScroll), findViewById(R.id.mainContent), EDGE_ALL
+        )
 
         // Same light motion as the preview: title shine, page entrance and glare on the main buttons.
         UiMotion.blurIn(findViewById(R.id.welcomeTitle))
