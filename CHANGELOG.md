@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.9.0 — unreleased
+## 0.10.0 — unreleased
+
+### Added
+
+### Fixed
+
+## 0.9.0 — 2027-01-02
 
 ### Added
 **Real phone and host window checklists (#90, H3, H4):** `docs/TESTING.md` now has an Android 15 real phone checklist (#90: install, direct session, session after a wake, session over 10 minutes, edge-to-edge, keyboard on touch, link quality chip, disabled actions, HEVC fallback) and a host window manual check for the H3 empty states and the H4 narrow layout at 1280 px and 1000 px. Both tables are empty: no Android 15 phone run and no host window screenshot yet. Docs only, no code change.
