@@ -15,7 +15,7 @@ import android.widget.EditText
  * field: composing text (candidate word, pinyin, accent) waits until the
  * keyboard commits it. Backspace and Enter become key events, not text.
  */
-class TypingEditText(context: Context) : EditText(context) {
+class TypingEditText @JvmOverloads constructor(context: Context, attrs: android.util.AttributeSet? = null) : EditText(context, attrs) {
 
     var onCommit: ((String) -> Unit)? = null
     var onDelete: ((Int) -> Unit)? = null

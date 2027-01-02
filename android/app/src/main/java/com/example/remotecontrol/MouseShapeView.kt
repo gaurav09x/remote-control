@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
  * the activity which zone a finger is on. All hit rules live in
  * [SessionUi.mouseZone].
  */
-class MouseShapeView(context: Context) : View(context) {
+class MouseShapeView @JvmOverloads constructor(context: Context, attrs: android.util.AttributeSet? = null) : View(context, attrs) {
 
     var onZoneDown: ((SessionUi.MouseZone) -> Unit)? = null
     var onZoneMove: ((SessionUi.MouseZone, Float, Float) -> Unit)? = null
