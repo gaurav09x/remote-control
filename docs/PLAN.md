@@ -41,7 +41,7 @@ Checked against the GitHub issues on 2026-12-31.
   #127 clipboard retry, #130 relay expiry, #95 Linux private mode, #9 wake
   checks, #121 old-session test, #29 Windows service (PR #242 open), #91
   encoder timing, #122 setup script check,
-  #30 emulator CI done (PR #333, first run not yet seen green), #90 Android 15
+  #30 emulator CI done (PR #333, seen green 2027-01-02), #90 Android 15
   checklist added to TESTING.md (no Android 15 phone run yet),
   #133 macOS notes, #144 main screenshot.
 - PAKE and forward secrecy: see [ROADMAP.md](ROADMAP.md) and

@@ -605,9 +605,13 @@ key input, not a hardware decoder, not audio, and not a real phone. The host
 
 capture is the synthetic pattern, so the frame content is not checked. The job
 
-has not yet been seen green on GitHub Actions; the first scheduled or manual
+was first seen green on GitHub Actions on 2027-01-02 (run 53238226915, commit
 
-run is the proof.
+b00c690): `SessionActivity is in front`, the host logged `client connected`,
+
+and the app logged `RemoteSession: first frame rendered decoder=video/avc
+
+size=640x360`.
 
 
 
