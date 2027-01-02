@@ -516,6 +516,16 @@ this yet; the table is empty on purpose.
 | Disabled actions (#193) | Open the panel and the Tools page before the session connects. Expect Paste, Get clip, Rotate code, Power, Report, Files and Mute host dim and to take no tap. After connect expect them bright and working. | |
 | HEVC fallback | Connect to a laptop that uses HEVC. Expect video to start, or to fall back to H.264 within about 3 s with `codec switch to h264 for this phone` in the host log. | |
 
+## Release APK version check (v0.9.0)
+
+Run on a real phone with the release `app-release.apk` from the v0.9.0 release.
+Record the date, phone, Android build and what you saw.
+
+| Check | How | Result |
+|---|---|---|
+| Install release APK | Install `app-release.apk` from the v0.9.0 release. Expect the install to finish and the app to start. | **Pass with notes, 2027-01-02.** Xiaomi Mi A1 (Android 13, SDK 33). The phone had a debug build of 0.8.0 (signed with the Android Debug key), so `adb install -r` failed with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. After uninstalling the debug build, the release `app-release.apk` (307,437 bytes) installed with no error: `versionName=0.9.0`, `versionCode=10`. The app started and showed the main screen. |
+| About version | On the main screen, scroll down and tap **About**. Expect the title **About RemoteControl** and the line **Version 0.9.0**. | **Pass, 2027-01-02.** The About dialog title was **About RemoteControl** and the version line was **Version 0.9.0** (UI dump: `About RemoteControl`, `Version 0.9.0`). |
+
 ## Host window empty states and narrow layout manual check (H3, H4)
 
 Run on Windows with `python -m remotecontrol host` (the desktop window). Record
